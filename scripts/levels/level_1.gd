@@ -1288,7 +1288,7 @@ func draw_noe() -> void:
 	if not on_ground and state != "dying":
 		sy = 1.0 + clampf(-vel.y / 3500.0, -0.06, 0.08)  # estica no salto
 	var xf := cur_base * make_xf(o, rot, 1.0, sy, 1.0) * Transform2D(0.0, Vector2(flip, 1.0), 0.0, Vector2.ZERO)
-	var opts := {"moving": noe_walking, "walk": t * 11.0, "mod": Color(tint.r, tint.g, tint.b, alpha)}
+	var opts := {"moving": noe_walking, "walk": t * 11.0, "vy": vel.y, "mod": Color(tint.r, tint.g, tint.b, alpha)}
 	if not on_ground and state in ["play", "flood"]:
 		opts["air"] = 1.0
 	if state == "dying":

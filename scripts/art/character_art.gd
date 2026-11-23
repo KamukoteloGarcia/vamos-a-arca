@@ -82,6 +82,18 @@ static func _begin(ci: CanvasItem, xf: Transform2D, h: float, base_h: float, mod
 #   mod (Color)    tinta/transparência
 # =====================================================================
 static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts := {}) -> void:
+	# Se existirem sprites ilustrados do Noé (formato Valente), usa-os.
+	var spr = ActorFrames.noe()
+	if spr != null:
+		var anim := "idle"
+		if opts.get("carry", false) or opts.get("cheer", false) or opts.get("wave", false):
+			anim = "celeb"
+		elif float(opts.get("air", 0.0)) > 0.0:
+			anim = "jump"
+		elif opts.get("moving", false):
+			anim = "run"
+		ActorFrames.draw(ci, xf, h, ActorFrames.frame(spr, anim, t, float(opts.get("vy", 0.0))), opts.get("mod", Color.WHITE))
+		return
 	_begin(ci, xf, h, 100.0, opts.get("mod", Color.WHITE))
 	var moving: bool = opts.get("moving", false)
 	var air: float = opts.get("air", 0.0)
@@ -220,6 +232,12 @@ static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts :
 # look: índice em LOOKS. opts: walk, moving, laugh (0..1), mod
 # =====================================================================
 static func draw_person(ci: CanvasItem, xf: Transform2D, h: float, t: float, look_i: int, opts := {}) -> void:
+	# Se existirem sprites ilustrados dos zombadores, usa-os.
+	var spr = ActorFrames.person(look_i)
+	if spr != null:
+		var anim := "laugh" if spr.has("laugh") else ("run" if opts.get("moving", false) else "idle")
+		ActorFrames.draw(ci, xf, h, ActorFrames.frame(spr, anim, t + float(opts.get("ph", 0.0))), opts.get("mod", Color.WHITE))
+		return
 	_begin(ci, xf, h, 100.0, opts.get("mod", Color.WHITE))
 	var L: Dictionary = LOOKS[posmod(look_i, LOOKS.size())]
 	var style: int = L["style"]
