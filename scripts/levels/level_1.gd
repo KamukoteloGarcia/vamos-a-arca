@@ -410,14 +410,9 @@ func _make_ui() -> void:
 	add_child(ui_layer)
 	var big := Vector2(330, 66)
 	var mid := Vector2(330, 56)
-	var tlabel := UiKit.label("Escolhe o teu tempo", 18, UiKit.CREAM, 800)
-	var tstep := UiKit.stepper(Game.LEVEL1_TIMES, Game.level1_time, UiKit.fmt_time, func(v):
-		Game.level1_time = int(v)
-		Game.save_settings()
-		_start_level()
-		_set_sub(intro_ui, _intro_text()))
+	# o tempo do nível define-se só em Opções (Game.level1_time)
 	intro_ui = UiKit.modal("Nível 1 · A Floresta", _intro_text(),
-		[tlabel, tstep, UiKit.button("Começar", _on_play, "primary", "play", big, 28), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.55, 46)
+		[UiKit.button("Começar", _on_play, "primary", "play", big, 28), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.55, 46)
 	pause_ui = UiKit.modal("Pausa", "", [UiKit.button("Continuar", _toggle_pause, "primary", "play", big, 26),
 		UiKit.button("Reiniciar nível", _on_retry, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.6, 50)
 	win_ui = UiKit.modal("Parabéns!", "Noé e os animais estão a salvo na Arca!", [UiKit.button("Próximo nível", _on_next_level, "primary", "next", big, 26),
