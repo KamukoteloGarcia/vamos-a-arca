@@ -31,7 +31,7 @@ const AUTO_RESTART_ON_DEATH := true  # true = morreu e reinicia logo; false = mo
 const DEATH_ANIM_TIME := 1.6    # duração da animação de morte
 const CAPTURE_ANIM_TIME := 0.7  # duração do voo do animal até ao painel
 const CAM_SMOOTH := 8.0         # suavidade da câmara (maior = cola mais ao Noé)
-const PIXEL_ART := true         # true = imagens sem suavização (pixel art nítido)
+const PIXEL_ART := false        # true = imagens sem suavização (pixel art nítido)
 
 # Noé (movimento)
 const WALK_SPEED := 380.0       # velocidade a andar (px/s)
@@ -41,7 +41,7 @@ const COYOTE_TIME := 0.10       # tolerância para saltar logo depois de sair da
 const JUMP_BUFFER := 0.10       # tolerância para carregar no salto um pouco antes de aterrar
 const NOE_W := 34.0             # largura da caixa de colisão do Noé
 const NOE_H := 80.0             # altura da caixa de colisão do Noé
-const NOE_DRAW_H := 92.0        # altura com que a imagem do Noé é desenhada
+const NOE_DRAW_H := 94.0        # altura com que o Noé é desenhado
 const ARK_WALK_SPEED := 150.0   # velocidade de Noé/animais a entrar na Arca
 const ARK_SPACING := 46.0       # distância entre os animais na fila para a Arca
 
@@ -54,16 +54,9 @@ const ARK_X := 3250.0           # posição (x) da Arca no fim do nível
 
 # Imagens (opcionais – se não existirem, usa desenhos de reserva)
 const ANIMAL_PATH := "res://assets/animals/%d.png"
-const NOE_PATH := "res://assets/noe/%s.png"          # usa "left" e "right"
 
-# Inimigo (spritesheet com os frames da animação do riso numa só imagem)
-const ENEMY_DIRS := ["res://assets/enimies", "res://assets/enemies"]  # pastas a procurar
-const ENEMY_SHEET := ""         # nome do ficheiro (ex.: "riso.png"). Vazio = usa o 1.º PNG da pasta
-const ENEMY_COLS := 4           # nº de frames na horizontal
-const ENEMY_ROWS := 1           # nº de frames na vertical (se for grelha 2x2: COLS=2, ROWS=2)
-const ENEMY_FPS := 8.0          # velocidade da animação (frames por segundo)
-const ENEMY_DRAW_H := 90.0      # altura com que o inimigo é desenhado
-const ENEMY_FACES_RIGHT := true # true se a imagem original olha para a direita
+# Inimigo (zombadores desenhados por CharacterArt.draw_person)
+const ENEMY_DRAW_H := 92.0      # altura com que o inimigo é desenhado
 const ENEMY_HIT_W := 34.0       # caixa de colisão do inimigo (largura)
 const ENEMY_HIT_H := 76.0       # caixa de colisão do inimigo (altura)
 
@@ -137,9 +130,9 @@ const NAMES := ["Vacas","Cavalos","Ovelhas","Cabras","Porcos","Galinhas","Leões
 var state := "intro"        # intro | play | paused | dying | flood | ark | win | lose
 var pause_prev := "play"
 var t := 0.0                # relógio global das animações
-var font: Font = ThemeDB.fallback_font
+var font: Font = UiKit.font(800)
 var tex_cache: Dictionary = {}
-var enemy_sheet: Texture2D = null
+var safe := Rect2(0, 0, SCREEN_W, SCREEN_H)  # área segura (notch / cantos arredondados)
 
 # tamanho REAL visível do ecrã (em coordenadas lógicas). Actualizado em _layout().
 var view_w := SCREEN_W
@@ -217,9 +210,9 @@ func _ready() -> void:
 	position = Vector2.ZERO          # um Node2D deslocado no editor desloca o desenho todo
 	scale = Vector2.ONE
 	rotation = 0.0
-	for c in get_children():
-		if c is Camera2D:
-			(c as Camera2D).enabled = false  # uma Camera2D na cena estragaria o enquadramento
+	# uma Camera2D na cena (mesmo dentro do Player antigo) estragaria o enquadramento
+	for c in find_children("*", "Camera2D", true, false):
+		(c as Camera2D).enabled = false
 	if PIXEL_ART:
 		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	# Escala o jogo (960x540) para a janela, mantendo proporção e ESTICANDO o excedente.
@@ -236,7 +229,6 @@ func _ready() -> void:
 	_add_action("pause", [KEY_ESCAPE, KEY_P])
 	for i in MAX_DROPS:
 		drops.append(Vector3(randf() * 1100.0, randf() * SCREEN_H, randf_range(520.0, 800.0)))
-	_load_enemy_sheet()
 	_build_level()
 	_make_touch_buttons()
 	_make_ui()
@@ -252,46 +244,25 @@ func _add_action(n: String, keys: Array) -> void:
 		e.physical_keycode = k
 		InputMap.action_add_event(n, e)
 
-# Procura o spritesheet do inimigo nas pastas ENEMY_DIRS.
-# Se ENEMY_SHEET estiver vazio, usa o primeiro PNG/WEBP/JPG encontrado.
-func _load_enemy_sheet() -> void:
-	enemy_sheet = null
-	for dir_path in ENEMY_DIRS:
-		if ENEMY_SHEET != "":
-			var wanted: String = dir_path + "/" + ENEMY_SHEET
-			if ResourceLoader.exists(wanted):
-				enemy_sheet = load(wanted)
-				return
-		var d := DirAccess.open(dir_path)
-		if d == null:
-			continue
-		var files := d.get_files()
-		files.sort()
-		for f in files:
-			var n := f.trim_suffix(".import")  # em builds exportadas a lista traz ".import"
-			if n.get_extension().to_lower() in ["png", "webp", "jpg", "jpeg"]:
-				var p: String = dir_path + "/" + n
-				if ResourceLoader.exists(p):
-					enemy_sheet = load(p)
-					print("[Nível 1] Spritesheet do inimigo: ", p)
-					return
-	print("[Nível 1] Spritesheet do inimigo NÃO encontrado – a usar desenho de reserva")
-
-# Reposiciona tudo o que depende do tamanho do ecrã (botões, HUD).
+# Reposiciona tudo o que depende do tamanho do ecrã (botões, HUD), respeitando
+# a área segura do telemóvel (notch / cantos arredondados).
 func _layout() -> void:
 	var vs := get_viewport_rect().size
 	view_w = vs.x
 	view_h = vs.y
 	off_y = maxf(0.0, view_h - SCREEN_H)
+	safe = Game.safe_rect(get_viewport())
+	var m := 18.0
 	if pause_btn != null:
-		pause_btn.position = Vector2(view_w - 68.0, 12.0)  # canto superior direito
+		pause_btn.position = Vector2(safe.end.x - pause_btn.custom_minimum_size.x - m, safe.position.y + 10.0)
 	for b in touch_btns:
 		var bw: float = b.texture_normal.get_width() * b.scale.x
 		var bh: float = b.texture_normal.get_height() * b.scale.y
+		var by := safe.end.y - bh - m
 		match String(b.name):
-			"left": b.position = Vector2(14.0, view_h - bh - 12.0)             # canto inferior esquerdo
-			"right": b.position = Vector2(14.0 + bw + 14.0, view_h - bh - 12.0)
-			"jump": b.position = Vector2(view_w - bw - 14.0, view_h - bh - 12.0) # canto inferior direito
+			"left": b.position = Vector2(safe.position.x + m + 6.0, by)                  # canto inferior esquerdo
+			"right": b.position = Vector2(safe.position.x + m + 6.0 + bw + 20.0, by)
+			"jump": b.position = Vector2(safe.end.x - bw - m - 6.0, by)                  # canto inferior direito
 
 # Converte as constantes do layout em listas usadas pela física.
 func _build_level() -> void:
@@ -332,6 +303,7 @@ func _start_level() -> void:
 		e["x"] = d["x0"]
 		e["dir"] = 1.0
 		e["ph"] = randf() * 6.0
+		e["look"] = enemies.size()
 		enemies.append(e)
 	pos = Vector2(120, GY)
 	vel = Vector2.ZERO
@@ -360,78 +332,9 @@ func goal_reached() -> bool:
 	return counted + fly.size() >= GOAL
 
 # =====================================================================
-# 5) INTERFACE (igual ao Nível 2: _style / _btn / _label / _panel)
+# 5) INTERFACE (UiKit: botões, janelas e ícones partilhados por todo o jogo)
 # =====================================================================
-func _style(c: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = c
-	sb.border_color = border
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	return sb
-
-func _btn(text: String, cb: Callable, w := 360.0, fs := 22) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(w, 52)
-	# FOCUS_NONE: o botão não "agarra" o teclado, senão o ESPAÇO (salto) voltava a clicá-lo
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", fs)
-	b.add_theme_stylebox_override("normal", _style(Color("8a5a2a"), Color("3a2210")))
-	b.add_theme_stylebox_override("hover", _style(Color("c8782a"), Color("3a2210")))
-	b.add_theme_stylebox_override("pressed", _style(Color("6b3f1a"), Color("3a2210")))
-	b.add_theme_stylebox_override("focus", _style(Color("c8782a"), Color("ffd23f")))
-	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(cn, Color("fff3d6"))
-	b.pressed.connect(cb)
-	return b
-
-func _label(text: String, fs: int, col: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", fs)
-	l.add_theme_color_override("font_color", col)
-	return l
-
-# Painel modal central (título, subtítulo, botões). O subtítulo fica guardado em
-# root.get_meta("sub") para poder ser alterado depois (ex.: texto do Game Over).
-# O subtítulo é SEMPRE criado (mesmo vazio) para o meta existir.
-func _panel(title: String, sub: String, buttons: Array, dim_a := 0.6, tfs := 40) -> Control:
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0.02, 0.1, dim_a)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(dim)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(cc)
-	var box := PanelContainer.new()
-	var sb := _style(Color("5b3418"), Color("2a180a"))
-	sb.content_margin_left = 36
-	sb.content_margin_right = 36
-	sb.content_margin_top = 26
-	sb.content_margin_bottom = 30
-	box.add_theme_stylebox_override("panel", sb)
-	cc.add_child(box)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	box.add_child(v)
-	v.add_child(_label(title, tfs, Color("ffd23f")))
-	var sl := _label(sub, 16, Color("fff3d6"))
-	sl.visible = sub != ""
-	v.add_child(sl)
-	root.set_meta("sub", sl)
-	for b in buttons:
-		v.add_child(b)
-	return root
-
-# Altera o subtítulo de um painel criado com _panel (com segurança).
+# Altera o subtítulo de um painel criado com UiKit.modal (com segurança).
 func _set_sub(panel: Control, s: String) -> void:
 	if panel != null and panel.has_meta("sub"):
 		var l := panel.get_meta("sub") as Label
@@ -443,12 +346,17 @@ func _make_ui() -> void:
 	ui_layer = CanvasLayer.new()
 	ui_layer.layer = 10
 	add_child(ui_layer)
-	intro_ui = _panel("Nível 1", "Resgata %d animais em %d segundos antes do dilúvio.\nSalta os obstáculos e foge de quem ri de ti!" % [GOAL, int(TIME_LIMIT)], [_btn("Começar", _on_play)], 0.7, 48)
-	pause_ui = _panel("Jogo pausado", "", [_btn("Continuar", _toggle_pause), _btn("Reiniciar Nível", _on_retry), _btn("Novo Jogo", _on_new), _btn("Menu Principal", _on_menu)])
-	win_ui = _panel("Parabéns!", "Noé e os animais estão a salvo na Arca!", [_btn("Próximo Nível", _on_next_level), _btn("Jogar de novo", _on_retry), _btn("Menu Principal", _on_menu)], 0.35, 60)
-	lose_ui = _panel("O dilúvio chegou!", "", [_btn("Tentar de novo", _on_retry), _btn("Menu Principal", _on_menu)], 0.5, 48)
-	pause_btn = _btn("II", _toggle_pause, 56.0, 24)
-	pause_btn.custom_minimum_size = Vector2(56, 38)
+	var big := Vector2(330, 66)
+	var mid := Vector2(330, 56)
+	intro_ui = UiKit.modal("Nível 1 · A Floresta", "Resgata %d animais em %d segundos antes do dilúvio.\nSalta os obstáculos e foge de quem zomba de ti!" % [GOAL, int(TIME_LIMIT)],
+		[UiKit.button("Começar", _on_play, "primary", "play", big, 28), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.55, 46)
+	pause_ui = UiKit.modal("Pausa", "", [UiKit.button("Continuar", _toggle_pause, "primary", "play", big, 26),
+		UiKit.button("Reiniciar nível", _on_retry, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.6, 50)
+	win_ui = UiKit.modal("Parabéns!", "Noé e os animais estão a salvo na Arca!", [UiKit.button("Próximo nível", _on_next_level, "primary", "next", big, 26),
+		UiKit.button("Jogar de novo", _on_retry, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.35, 60)
+	lose_ui = UiKit.modal("O dilúvio chegou!", "", [UiKit.button("Tentar de novo", _on_retry, "primary", "restart", big, 26),
+		UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.5, 48, Color("8fd3ff"))
+	pause_btn = UiKit.icon_button("pause", _toggle_pause, "secondary", 60)
 	ui_layer.add_child(intro_ui)
 	ui_layer.add_child(pause_ui)
 	ui_layer.add_child(win_ui)
@@ -459,16 +367,13 @@ func _make_touch_buttons() -> void:
 	touch_layer = CanvasLayer.new()
 	touch_layer.layer = 8
 	add_child(touch_layer)
-	var defs := [["left", "move_left"], ["right", "move_right"], ["jump", "jump"]]
-	for d in defs:
-		if not ResourceLoader.exists("res://assets/ui/%s.png" % d[0]):
-			continue
+	for d in [["left", "move_left"], ["right", "move_right"], ["jump", "jump"]]:
 		var b := TouchScreenButton.new()
 		b.name = d[0]
-		b.texture_normal = load("res://assets/ui/%s.png" % d[0])
+		b.texture_normal = UiKit.touch_texture(d[0], false, 150 if d[0] == "jump" else 132)
+		b.texture_pressed = UiKit.touch_texture(d[0], true, 150 if d[0] == "jump" else 132)
 		b.action = d[1]
-		b.scale = Vector2(0.8, 0.8)
-		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.passby_press = true  # deslizar o dedo de um botão para o outro
 		touch_layer.add_child(b)
 		touch_btns.append(b)
 
@@ -479,7 +384,7 @@ func set_state(s: String) -> void:
 	pause_ui.visible = s == "paused"
 	win_ui.visible = s == "win"
 	lose_ui.visible = s == "lose"
-	touch_layer.visible = s in ["play", "flood"]
+	touch_layer.visible = s in ["play", "flood"] and Game.touch_controls
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_viewport().gui_release_focus()
 
@@ -495,30 +400,26 @@ func _on_play() -> void:
 	set_state("play")
 
 func _on_retry() -> void:
-	print("[Nível 1] Reiniciar nível")
 	_start_level()
 	set_state("play")
 
 # "Novo Jogo": recomeça do zero e volta ao ecrã de introdução do Nível 1.
 func _on_new() -> void:
-	print("[Nível 1] Novo jogo")
 	_start_level()
 	set_state("intro")
 
 func _on_next_level() -> void:
-	if ResourceLoader.exists("res://scenes/level_2.tscn"):
-		get_tree().change_scene_to_file("res://scenes/level_2.tscn")
-	else:
-		_on_retry()
+	Game.go("res://cenas/levels/level_2.tscn")
 
 func _on_menu() -> void:
-	if ResourceLoader.exists("res://main_menu.tscn"):
-		get_tree().change_scene_to_file("res://main_menu.tscn")
-	elif ResourceLoader.exists("res://scenes/menu.tscn"):
-		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+	Game.go(Game.MAIN_MENU)
+
+# Botão "voltar" do Android
+func on_back() -> void:
+	if state in ["play", "flood", "ark", "paused"]:
+		_toggle_pause()
 	else:
-		_start_level()
-		set_state("intro")
+		_on_menu()
 
 # =====================================================================
 # 6) LOOP PRINCIPAL
@@ -601,6 +502,7 @@ func _move_player(delta: float) -> void:
 		jump_buf -= delta
 	if jump_buf > 0.0 and coyote > 0.0:
 		vel.y = JUMP_SPEED
+		Game.sfx("jump")
 		jump_buf = 0.0
 		coyote = 0.0
 		on_ground = false
@@ -675,6 +577,7 @@ func _check_pickups() -> void:
 # Captura: marca o animal, lança o voo até ao painel, partículas e "+1".
 func _capture(a: Dictionary) -> void:
 	a["caught"] = true
+	Game.sfx("pickup", 1.0 + counted * 0.04)
 	var sp: int = a["sp"]
 	var h: float = info(sp)["h"]
 	var wp := Vector2(float(a["x"]), float(a["y"]) - h * 0.5)
@@ -702,6 +605,7 @@ func _update_enemies(delta: float) -> void:
 func _die(why: String, kind := "hit") -> void:
 	death_msg = why
 	death_kind = kind
+	Game.sfx("hit" if kind == "hit" else "wrong")
 	dying_t = 0.0
 	dying_pos = pos
 	if kind == "water":
@@ -739,6 +643,7 @@ func _update_flood(delta: float) -> void:
 func _on_goal() -> void:
 	goal_done = true
 	ark_open = true
+	Game.sfx("win", 1.25)
 	say("%d animais! Corre para a Arca no fim do nível!" % GOAL, 6.0)
 
 # ---- cutscene: Noé e os animais entram na Arca ----
@@ -765,6 +670,8 @@ func _update_ark(delta: float) -> void:
 		if ark_done_t > 1.0:
 			door_closed = true
 			fw_timer = 0.0
+			Game.sfx("win")
+			Game.mark_complete(1)
 			set_state("win")
 
 # =====================================================================
@@ -796,6 +703,7 @@ func _update_effects(delta: float) -> void:
 	flash = maxf(0.0, flash - delta)
 	if lv > 0.55 and flash <= 0.0 and randf() < 0.004 * lv * 60.0 * delta:
 		flash = 0.3
+		Game.sfx("thunder", randf_range(0.8, 1.1))
 		bolt = PackedVector2Array()
 		var bx := randf_range(80.0, view_w - 80.0)
 		var by := 60.0
@@ -840,10 +748,10 @@ func _arrive(k: int) -> void:
 
 # Posição (x do painel) – o painel de contagem fica centrado no ecrã.
 func panel_x() -> float:
-	return view_w * 0.5 - 254.0
+	return view_w * 0.5 - 267.0
 
 func slot_pos(i: int) -> Vector2:
-	return Vector2(panel_x() + 192.0 + i * 34.0, 42.0)  # centro da casa i
+	return Vector2(panel_x() + 150.0 + i * 37.0, safe.position.y + 42.0)  # centro da casa i
 
 func burst(arr: Array, c: Vector2, n: int, fixed := Color(0, 0, 0, 0)) -> void:
 	for i in n:
@@ -955,9 +863,10 @@ func _draw() -> void:
 	var lv := rain_level() * rain_fade
 	draw_sky(lv)
 	# fundo com parallax (move-se mais devagar que a câmara = profundidade)
-	draw_hills(0.25, 330.0, Color("14283f").lerp(Color("0a1220"), lv))
-	draw_trees(0.35, GY - 10.0, Color("0f2d2d").lerp(Color("08171a"), lv), 150.0, 110.0, 11)
-	draw_trees(0.70, GY + 6.0, Color("14402f").lerp(Color("0b2219"), lv), 190.0, 150.0, 47)
+	draw_hills(0.12, 285.0, Color("a9c9dd").lerp(Color("2c3646"), lv))
+	draw_hills(0.25, 330.0, Color("86b99a").lerp(Color("223038"), lv))
+	draw_trees(0.35, GY - 10.0, Color("5c9a6c").lerp(Color("1b2a28"), lv), 150.0, 110.0, 11)
+	draw_trees(0.70, GY + 6.0, Color("3c7a4a").lerp(Color("132320"), lv), 190.0, 150.0, 47)
 	# mundo (câmara + deslocamento vertical se o ecrã for mais alto que 540)
 	set_layer(Transform2D(0.0, Vector2(-cam_x, off_y)))
 	draw_ground()
@@ -986,23 +895,29 @@ func _draw() -> void:
 	draw_hud()
 
 func draw_sky(lv: float) -> void:
-	var top := Color("1b2a5c").lerp(Color("070b14"), lv)
-	var bot := Color("5a78b0").lerp(Color("1c2740"), lv)
+	# dia de sol que vai escurecendo à medida que a tempestade chega
+	var top := Color("3f86d6").lerp(Color("121827"), lv)
+	var bot := Color("c4e6ff").lerp(Color("39445a"), lv)
 	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(view_w, 0), Vector2(view_w, view_h), Vector2(0, view_h)]), PackedColorArray([top, top, bot, bot]))
-	var sa := 1.0 - lv
-	for k in 40:
-		var s2 := (0.45 + 0.45 * sin(t * 2.0 + k)) * sa
-		draw_circle(Vector2(fposmod(k * 97.3, view_w), fposmod(k * 53.7, 240.0) + 8.0), 1.4, Color(1, 1, 0.9, s2))
-	var mx := view_w - 120.0
-	draw_circle(Vector2(mx, 110), 30.0, Color(0.96, 0.95, 0.82, sa))
-	draw_circle(Vector2(mx + 12.0, 102), 27.0, top.lerp(bot, 0.2) * Color(1, 1, 1, sa))
-	var cc := Color(0.5, 0.58, 0.75, 0.9).lerp(Color(0.12, 0.14, 0.22, 0.97), lv)
-	for k in 5:
-		var cx := fposmod(t * (8.0 + k * 3.0) + k * 260.0, view_w + 240.0) - 120.0
-		var cy := 55.0 + k * 35.0
-		var sz := 24.0 + lv * 10.0
-		for o in [Vector2(-30, 6), Vector2(0, -6), Vector2(30, 6), Vector2(0, 10)]:
-			draw_circle(Vector2(cx, cy) + o, sz, cc)
+	var sa := clampf(1.0 - lv * 1.6, 0.0, 1.0)
+	var sp := Vector2(view_w - 190.0, 120.0)
+	if sa > 0.0:
+		for r in [130.0, 86.0, 58.0]:
+			draw_circle(sp, r, Color(1, 0.93, 0.6, 0.10 * sa), true, -1.0, true)
+		draw_circle(sp, 42.0, Color(1.0, 0.95, 0.65, sa), true, -1.0, true)
+		draw_circle(sp, 36.0, Color(1.0, 0.86, 0.4, sa), true, -1.0, true)
+	# nuvens: brancas e fofas -> cinzentas e carregadas (e mais numerosas)
+	var cc := Color(1, 1, 1, 0.94).lerp(Color(0.24, 0.27, 0.34, 0.97), lv)
+	var cs := Color(0.76, 0.83, 0.93, 0.9).lerp(Color(0.12, 0.14, 0.2, 0.97), lv)
+	var nc := 5 + int(lv * 6.0)
+	for k in nc:
+		var cx := fposmod(t * (8.0 + k * 3.0) - cam_x * 0.05 + k * 230.0, view_w + 240.0) - 120.0
+		var cy := 48.0 + (k % 5) * 30.0
+		var sz := 22.0 + lv * 12.0 + (k % 3) * 4.0
+		for o in [Vector2(-30, 14), Vector2(0, 16), Vector2(30, 14)]:
+			draw_circle(Vector2(cx, cy) + o, sz, cs, true, -1.0, true)
+		for o in [Vector2(-30, 6), Vector2(-8, -10), Vector2(18, -6), Vector2(34, 6), Vector2(2, 8)]:
+			draw_circle(Vector2(cx, cy) + o, sz, cc, true, -1.0, true)
 
 func draw_hills(factor: float, base_y: float, col: Color) -> void:
 	set_layer(Transform2D(0.0, Vector2(-cam_x * factor, off_y)))
@@ -1032,9 +947,10 @@ func draw_trees(factor: float, base_y: float, col: Color, spacing: float, hmin: 
 				var by := base_y - th * 0.25 - j * th * 0.24
 				draw_colored_polygon(PackedVector2Array([Vector2(x - w, by), Vector2(x + w, by), Vector2(x, by - th * 0.34)]), col)
 		else:  # árvore redonda
-			draw_circle(Vector2(x, base_y - th * 0.6), th * 0.30, col)
-			draw_circle(Vector2(x - th * 0.18, base_y - th * 0.48), th * 0.22, col)
-			draw_circle(Vector2(x + th * 0.18, base_y - th * 0.48), th * 0.22, col)
+			draw_circle(Vector2(x, base_y - th * 0.6), th * 0.30, col, true, -1.0, true)
+			draw_circle(Vector2(x - th * 0.18, base_y - th * 0.48), th * 0.22, col, true, -1.0, true)
+			draw_circle(Vector2(x + th * 0.18, base_y - th * 0.48), th * 0.22, col, true, -1.0, true)
+			draw_circle(Vector2(x - th * 0.08, base_y - th * 0.68), th * 0.13, col.lightened(0.12), true, -1.0, true)
 
 func draw_ground() -> void:
 	var xl := cam_x - 40.0
@@ -1048,13 +964,26 @@ func draw_ground() -> void:
 	for g in ground:
 		if g.end.x < xl or g.position.x > xr:
 			continue
-		draw_rect(Rect2(g.position.x, GY, g.size.x, SCREEN_H), Color("4a3018"))
-		draw_rect(Rect2(g.position.x, GY, g.size.x, 12.0), Color("3e8e3a"))
-		draw_rect(Rect2(g.position.x, GY + 12.0, g.size.x, 4.0), Color("2c6a2a"))
+		draw_rect(Rect2(g.position.x, GY, g.size.x, SCREEN_H), Color("6b4423"))
+		draw_rect(Rect2(g.position.x, GY + 40.0, g.size.x, SCREEN_H), Color("5a381c"))
+		draw_rect(Rect2(g.position.x, GY + 110.0, g.size.x, SCREEN_H), Color("4a2e17"))
+		var sx := maxf(g.position.x, floorf(xl / 64.0) * 64.0)
+		while sx < minf(g.end.x - 10.0, xr):
+			var r1 := _h(int(sx) + 3)
+			draw_circle(Vector2(sx + r1 * 40.0, GY + 30.0 + r1 * 70.0), 4.0 + r1 * 5.0, Color("7d5634"), true, -1.0, true)
+			sx += 64.0
+		draw_rect(Rect2(g.position.x, GY, g.size.x, 14.0), Color("4caf50"))
+		draw_rect(Rect2(g.position.x, GY + 14.0, g.size.x, 5.0), Color("2e7d32"))
+		var bx := maxf(g.position.x + 8.0, floorf(xl / 18.0) * 18.0)
+		while bx < minf(g.end.x - 8.0, xr):
+			draw_circle(Vector2(bx, GY + 14.0), 7.0, Color("4caf50"), true, -1.0, true)
+			bx += 18.0
+		draw_rect(Rect2(g.position.x, GY, 4.0, SCREEN_H), Color(0, 0, 0, 0.25))
+		draw_rect(Rect2(g.end.x - 4.0, GY, 4.0, SCREEN_H), Color(0, 0, 0, 0.25))
 		var x := maxf(g.position.x, floorf(xl / 24.0) * 24.0)
 		while x < minf(g.end.x, xr):
 			var hh := 5.0 + _h(int(x)) * 6.0
-			draw_line(Vector2(x, GY), Vector2(x + 3.0, GY - hh), Color("52a84a"), 2.0)
+			draw_line(Vector2(x, GY), Vector2(x + 3.0 + sin(t * 2.0 + x) * 1.5, GY - hh), Color("66bb5a"), 2.0, true)
 			x += 24.0
 
 func draw_platforms() -> void:
@@ -1135,45 +1064,23 @@ func draw_animals_world() -> void:
 		draw_circle(Vector2(ax, ay - h * 0.5), h * 0.8, Color(1, 0.9, 0.4, 0.08 + 0.05 * sin(t * 3.0)))  # brilho
 		draw_animal(sp, make_xf(Vector2(ax, ay - hop * 10.0), sin(a_t * 2.0) * 0.03, 1.0, 1.0 + hop * 0.08, float(a["face"])), h)
 
-# Pessoa que ri (inimigo). Usa o spritesheet (frames em grelha ENEMY_COLS x ENEMY_ROWS);
-# se não existir, desenha uma pessoa por código. Olha sempre na direção do Noé.
+# Pessoa que zomba (inimigo), desenhada por CharacterArt. Olha sempre para o Noé.
 func draw_laugher(e: Dictionary) -> void:
 	var ex: float = e["x"]
 	var ey: float = e["y"]
 	var ph: float = e["ph"]
 	var fl := 1.0 if pos.x >= ex else -1.0  # vira-se para o Noé
 	ellipse(Vector2(ex, ey), 20.0, 4.0, Color(0, 0, 0, 0.3))
-	if enemy_sheet != null:
-		var fw := float(enemy_sheet.get_width()) / ENEMY_COLS
-		var fh := float(enemy_sheet.get_height()) / ENEMY_ROWS
-		var nf := ENEMY_COLS * ENEMY_ROWS
-		var fi := int(t * ENEMY_FPS + ph * 4.0) % nf  # frame atual (desfasado por inimigo)
-		var src := Rect2(float(fi % ENEMY_COLS) * fw, float(int(fi / ENEMY_COLS)) * fh, fw, fh)
-		var sc := ENEMY_DRAW_H / fh
-		var flip := fl if ENEMY_FACES_RIGHT else -fl
-		draw_set_transform_matrix(cur_base * make_xf(Vector2(ex, ey), 0.0, 1.0, 1.0, flip))
-		draw_texture_rect_region(enemy_sheet, Rect2(-fw * sc / 2.0, -ENEMY_DRAW_H, fw * sc, ENEMY_DRAW_H), src)
-		draw_set_transform_matrix(cur_base)
-		return
-	# --- desenho de reserva ---
-	var k := t * 8.0 + ph
-	var b := absf(sin(k)) * 3.0  # treme a rir
-	var pal := [Color("c0392b"), Color("2e86c1"), Color("8e44ad"), Color("d68910")]
-	var col: Color = pal[int(ph * 10.0) % 4]
-	var lx := sin(t * 10.0 + ph) * 4.0
-	draw_rect(Rect2(ex - 11.0 + lx, ey - 16.0, 8.0, 16.0), Color("2c2c3a"))
-	draw_rect(Rect2(ex + 3.0 - lx, ey - 16.0, 8.0, 16.0), Color("2c2c3a"))
-	draw_rect(Rect2(ex - 14.0, ey - 50.0 - b, 28.0, 36.0), col)
-	draw_line(Vector2(ex + fl * 10.0, ey - 44.0 - b), Vector2(ex + fl * 30.0, ey - 52.0 - b + sin(k * 2.0) * 6.0), Color("e8b887"), 5.0)
-	draw_line(Vector2(ex - fl * 10.0, ey - 44.0 - b), Vector2(ex - fl * 4.0, ey - 30.0 - b), Color("e8b887"), 5.0)
-	draw_circle(Vector2(ex, ey - 64.0 - b), 15.0, Color("e8b887"))
-	draw_arc(Vector2(ex, ey - 66.0 - b), 15.0, PI, TAU, 12, Color("3a2210"), 5.0)
-	draw_arc(Vector2(ex - 6.0, ey - 66.0 - b), 3.5, PI, TAU, 6, Color.BLACK, 2.0)
-	draw_arc(Vector2(ex + 6.0, ey - 66.0 - b), 3.5, PI, TAU, 6, Color.BLACK, 2.0)
-	draw_circle(Vector2(ex + fl * 2.0, ey - 56.0 - b), 5.0 + 2.0 * absf(sin(k)), Color("5a0f0f"))
-	draw_circle(Vector2(ex - 9.0, ey - 60.0 - b + fposmod(k, 1.0) * 6.0), 2.0, Color("6bd6ff"))
-	draw_circle(Vector2(ex + 9.0, ey - 60.0 - b + fposmod(k + 0.5, 1.0) * 6.0), 2.0, Color("6bd6ff"))
-	txt("HA HA HA!", ex, ey - 94.0 - b, 14, Color("ffe9a8"))
+	var xf := cur_base * Transform2D(0.0, Vector2(fl, 1.0), 0.0, Vector2(ex, ey))
+	CharacterArt.draw_person(self, xf, ENEMY_DRAW_H, t, int(e.get("look", 0)), {"moving": state == "play", "walk": t * 8.0 + ph, "ph": ph})
+	draw_set_transform_matrix(cur_base)
+	# balão "HA HA HA!" de vez em quando
+	var cyc := fposmod(t * 0.6 + ph, 3.0)
+	if cyc < 1.1:
+		var a := clampf(minf(cyc * 5.0, (1.1 - cyc) * 5.0), 0.0, 1.0)
+		var p := Vector2(ex - 60.0, ey - 106.0 - cyc * 10.0 + sin(t * 16.0 + ph) * 2.0)
+		draw_string_outline(font, p, "HA HA HA!", HORIZONTAL_ALIGNMENT_CENTER, 120.0, 16, 6, Color(0.2, 0.1, 0.05, a))
+		draw_string(font, p, "HA HA HA!", HORIZONTAL_ALIGNMENT_CENTER, 120.0, 16, Color(1, 0.93, 0.6, a))
 
 # Animais já resgatados a seguir o Noé até à Arca
 func draw_followers() -> void:
@@ -1219,7 +1126,6 @@ func draw_noe() -> void:
 			alpha = 1.0 - clampf((u - 0.75) / 0.25, 0.0, 1.0)
 			stars = fall >= 1.0
 	else:
-		o.y -= absf(sin(t * 12.0)) * 3.0 if noe_walking else 0.0
 		ellipse(Vector2(pos.x, GY if on_ground else pos.y), 16.0, 4.0, Color(0, 0, 0, 0.3))
 	if alpha <= 0.0:
 		return
@@ -1227,23 +1133,15 @@ func draw_noe() -> void:
 	var sy := 1.0
 	if not on_ground and state != "dying":
 		sy = 1.0 + clampf(-vel.y / 3500.0, -0.06, 0.08)  # estica no salto
-	var tx := _tex(NOE_PATH % ("right" if face > 0.0 else "left"))
-	if tx != null:
-		var ts := tx.get_size()
-		var sc := NOE_DRAW_H / ts.y
-		draw_set_transform_matrix(cur_base * make_xf(o, rot, 1.0, sy, 1.0))
-		draw_texture_rect(tx, Rect2(-ts.x * sc / 2.0, -NOE_DRAW_H, ts.x * sc, NOE_DRAW_H), false, Color(tint.r, tint.g, tint.b, alpha))
-	else:
-		draw_set_transform_matrix(cur_base * make_xf(o, rot, 1.0, sy, flip))
-		var k := sin(t * 12.0) if noe_walking else 0.0
-		draw_rect(Rect2(-9.0 + k * 5.0, -16.0, 8.0, 16.0), Color(0.36, 0.2, 0.09, alpha))
-		draw_rect(Rect2(1.0 - k * 5.0, -16.0, 8.0, 16.0), Color(0.36, 0.2, 0.09, alpha))
-		draw_colored_polygon(PackedVector2Array([Vector2(-14, -16), Vector2(14, -16), Vector2(11, -58), Vector2(-11, -58)]), Color(tint.r * 0.24 + 0.0, 0.44 * tint.g, 0.71 * tint.b, alpha))
-		draw_rect(Rect2(-13.0, -40.0, 26.0, 5.0), Color(1, 0.82, 0.25, alpha))
-		draw_circle(Vector2(0, -68), 13.0, Color(0.91, 0.72, 0.53, alpha))
-		draw_colored_polygon(PackedVector2Array([Vector2(-9, -64), Vector2(9, -64), Vector2(0, -42)]), Color(0.92, 0.92, 0.92, alpha))
-		draw_arc(Vector2(0, -70), 14.0, PI, TAU, 12, Color(0.92, 0.92, 0.92, alpha), 5.0)
-		draw_circle(Vector2(5, -70), 1.8, Color(0, 0, 0, alpha))
+	var xf := cur_base * make_xf(o, rot, 1.0, sy, 1.0) * Transform2D(0.0, Vector2(flip, 1.0), 0.0, Vector2.ZERO)
+	var opts := {"moving": noe_walking, "walk": t * 11.0, "mod": Color(tint.r, tint.g, tint.b, alpha)}
+	if not on_ground and state in ["play", "flood"]:
+		opts["air"] = 1.0
+	if state == "dying":
+		opts["blink"] = true
+	if state == "win":
+		opts["cheer"] = true
+	CharacterArt.draw_noe(self, xf, NOE_DRAW_H, t, opts)
 	draw_set_transform_matrix(cur_base)
 	# estrelinhas a girar sobre a cabeça do Noé caído
 	if stars:
@@ -1291,26 +1189,40 @@ func draw_flood() -> void:
 	draw_colored_polygon(poly, Color(0.09, 0.25, 0.42, 0.85))
 	draw_polyline(pts, Color(1, 1, 1, 0.5), 3.0)
 
-# ---- HUD: nível (canto esq.), painel de contagem (centro), tempo (canto dir.), mensagem ----
+# ---- HUD: nível (esq.), painel de animais (centro), tempo (dir.), mensagem ----
+var _sb_cache := {}
+func _sb(bg: Color, radius: int, border: Color, bw: int, shadow := 0) -> StyleBoxFlat:
+	var key := "%s|%d|%s|%d|%d" % [bg.to_html(), radius, border.to_html(), bw, shadow]
+	if not _sb_cache.has(key):
+		_sb_cache[key] = UiKit.sb(bg, radius, border, bw, shadow)
+	return _sb_cache[key]
+
 func draw_hud() -> void:
 	if state == "intro":
 		return
+	var L := safe.position.x + 16.0
+	var R := safe.end.x - 16.0
+	var top := safe.position.y + 10.0
+	var dark := Color(0.08, 0.05, 0.03, 0.75)
 	# nível – canto superior esquerdo
-	box(Rect2(12, 10, 190, 40), Color(0, 0, 0, 0.5), Color("ffd23f"))
-	draw_string(font, Vector2(24, 37), "NÍVEL 1", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd23f"))
-	# PAINEL DE CONTAGEM DE ANIMAIS – centrado
+	draw_style_box(_sb(dark, 18, UiKit.GOLD_DARK, 2, 6), Rect2(L, top, 160, 56))
+	draw_string(font, Vector2(L + 16, top + 25), "NÍVEL 1", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UiKit.GOLD)
+	draw_string(UiKit.font(600), Vector2(L + 16, top + 46), "A Floresta", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiKit.CREAM)
+	# painel de animais – centrado
 	var px := panel_x()
-	box(Rect2(px, 10, 534, 64), Color("6b3f1a"), Color("2a180a"))
-	draw_string(font, Vector2(px + 14, 34), "Animais resgatados", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("fff3d6"))
-	draw_string(font, Vector2(px + 14, 64), "%d / %d" % [counted, GOAL], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color("ffd23f"))
+	draw_style_box(_sb(dark, 20, UiKit.GOLD_DARK, 2, 8), Rect2(px, top, 534, 64))
+	draw_string(UiKit.font(700), Vector2(px + 18, top + 25), "Animais", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiKit.CREAM)
+	draw_string(font, Vector2(px + 18, top + 54), "%d/%d" % [counted, GOAL], HORIZONTAL_ALIGNMENT_LEFT, -1, 28, UiKit.GOLD)
 	for i in GOAL:
 		var c := slot_pos(i)
 		var filled := got[i] >= 0
-		box(Rect2(c.x - 14.0, c.y - 14.0, 28.0, 28.0), Color(0, 0, 0, 0.35), Color("ffd23f") if filled else Color("3a2210"))
+		var sr := Rect2(c.x - 16.0, c.y - 16.0, 32.0, 32.0)
 		if filled:
+			draw_style_box(_sb(Color(1, 0.85, 0.4, 0.25), 9, UiKit.GOLD, 2), sr)
 			var pp := 1.0 + slot_pop[i] * 0.7
 			draw_animal(got[i], make_xf(Vector2(c.x, c.y + 12.0), 0.0, 1.0, 1.0, 1.0), 24.0 * pp)
 		else:
+			draw_style_box(_sb(Color(0, 0, 0, 0.35), 9, Color(1, 1, 1, 0.15), 2), sr)
 			txt("?", c.x, c.y + 6.0, 16, Color(1, 1, 1, 0.25))
 	# animais a voar para o painel
 	for f in fly:
@@ -1326,16 +1238,26 @@ func draw_hud() -> void:
 		col.a = a
 		star(p["p"], float(p["s"]) * (0.5 + a * 0.5), col)
 	# tempo – canto superior direito (à esquerda do botão de pausa)
-	var tx0 := view_w - 188.0
+	var tw := 140.0
+	var tx0 := R - 60.0 - 12.0 - tw
 	var low := time_left < 10.0 and not goal_reached()
-	box(Rect2(tx0, 10, 110, 36), Color("7a1f1f") if low else Color("0d3552"), Color.WHITE)
-	draw_string(font, Vector2(tx0 + 12, 35), "Tempo " + fmt(time_left), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ff8a8a") if (low and fmod(t, 1.0) < 0.5) else Color.WHITE)
+	var blink := low and fmod(t, 1.0) < 0.5
+	draw_style_box(_sb(Color(0.5, 0.08, 0.08, 0.88) if low else dark, 18, Color("ff8a8a") if low else UiKit.GOLD_DARK, 2, 6), Rect2(tx0, top, tw, 56))
+	draw_texture(UiKit.icon("clock", 24), Vector2(tx0 + 14, top + 9), Color("ffb0b0") if blink else UiKit.CREAM)
+	draw_string(font, Vector2(tx0 + 46, top + 30), fmt(time_left), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("ffd0d0") if blink else Color.WHITE)
 	var fr := clampf(time_left / TIME_LIMIT, 0.0, 1.0)
-	draw_rect(Rect2(tx0, 50, 110, 8), Color(0, 0, 0, 0.5))
-	draw_rect(Rect2(tx0, 50, 110.0 * fr, 8), Color("6bd6ff").lerp(Color("ff5a5a"), 1.0 - fr))
-	var tick := tx0 + 110.0 * ((TIME_LIMIT - DRIZZLE_START) / TIME_LIMIT)  # marca onde começa o sereno
-	draw_line(Vector2(tick, 48), Vector2(tick, 60), Color.WHITE, 2.0)
+	var bar := Rect2(tx0 + 14, top + 40, tw - 28, 7)
+	draw_style_box(_sb(Color(0, 0, 0, 0.5), 4, Color.TRANSPARENT, 0), bar)
+	if fr > 0.03:
+		var bc := Color("6bd6ff").lerp(Color("ff5a5a"), 1.0 - fr)
+		draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * fr, bar.size.y - 2.0)), bc)
+	var tick := bar.position.x + bar.size.x * ((TIME_LIMIT - DRIZZLE_START) / TIME_LIMIT)  # início do sereno
+	draw_line(Vector2(tick, bar.position.y - 2.0), Vector2(tick, bar.end.y + 2.0), Color.WHITE, 2.0)
 	# mensagem – centro, em baixo
 	if state != "win" and mt > 0.0:
-		draw_rect(Rect2(view_w * 0.5 - 296.0, view_h - 50.0, 592, 38), Color(0.05, 0.2, 0.32, 0.87))
-		txt(msg, view_w * 0.5, view_h - 26.0, 14)
+		var al := clampf(mt * 3.0, 0.0, 1.0)
+		var w := minf(font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 52.0, view_w - 380.0)
+		var r := Rect2(view_w * 0.5 - w * 0.5, safe.end.y - 66.0, w, 46.0)
+		var sbm := UiKit.sb(Color(0.06, 0.1, 0.18, 0.88 * al), 23, Color(UiKit.GOLD, 0.8 * al), 2, 8)
+		draw_style_box(sbm, r)
+		draw_string(font, Vector2(r.position.x, r.position.y + 30.0), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 17, Color(1, 1, 1, al))

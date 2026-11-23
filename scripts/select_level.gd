@@ -1,176 +1,201 @@
-extends Node2D
+extends Control
+# =====================================================================
+# Escolha de nível: cards ilustrados (miniatura animada desenhada por
+# código), descrição, etiquetas e selo de "Concluído".
+# =====================================================================
 
-var menu_ui: Control
-var state := "menu"
-var pause_btn: Button
-var pause_ui: Control
-var win_ui: Control
-var lose_ui: Control
-var time_left := 60.0
-var win_timer := -1.0
-var fw_timer := 0.0
-var touch_layer: CanvasLayer
+const LEVELS := [
+	{"n": 1, "title": "A Floresta", "path": "res://cenas/levels/level_1.tscn",
+	 "desc": "Resgata os animais antes do dilúvio e foge de quem zomba de ti.",
+	 "chips": [["clock", "60 s"], ["paw", "10 animais"], ["star", "Fácil"]]},
+	{"n": 2, "title": "Dentro da Arca", "path": "res://cenas/levels/level_2.tscn",
+	 "desc": "Leva cada animal à sua baia. Três fases, cada vez mais animais!",
+	 "chips": [["clock", "3 fases"], ["paw", "42 espécies"], ["star", "Médio"]]},
+]
 
-func _ready():
-	var layer = CanvasLayer.new()
-	add_child(layer)
-	
-	# Fundo da tela completa (céu)
-	#var bg_full = ColorRect.new()
-	#bg_full.color = Color(0.1, 0.15, 0.25)
-	#bg_full.set_anchors_preset(Control.PRESET_FULL_RECT)
-	#layer.add_child(bg_full)
+var t := 0.0
+var thumbs: Array[Control] = []
+var tex := {}
 
-	# Painel central cor de madeira
-	var panel = PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.position = Vector2(-180, -200)
-	panel.custom_minimum_size = Vector2(360, 400)
-	var s = StyleBoxFlat.new()
-	s.bg_color = Color(0.36, 0.22, 0.12)
-	s.border_color = Color(0.6, 0.4, 0.22)
-	s.set_border_width_all(6)
-	s.set_corner_radius_all(16)
-	s.content_margin_left=40; s.content_margin_right=40
-	s.content_margin_top=30; s.content_margin_bottom=30
-	panel.add_theme_stylebox_override("panel", s)
-	layer.add_child(panel)
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bg := Scenery.new()
+	bg.dim = 0.45
+	bg.show_noe = false
+	add_child(bg)
+	for sp in [0, 2, 5, 7, 9, 14, 6, 4]:
+		tex[sp] = load("res://assets/animals/%d.png" % sp)
 
-	var vbox = VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 20)
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	panel.add_child(vbox)
+	var root := VBoxContainer.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
+	root.add_theme_constant_override("separation", 26)
+	add_child(root)
 
-	var title = Label.new()
-	title.text = "ARCA DE NOÉ"
-	title.add_theme_font_size_override("font_size", 36)
-	title.add_theme_color_override("font_color", Color(1,0.95,0.8))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
+	var title := UiKit.label("ESCOLHE O NÍVEL", 52, UiKit.GOLD, 900, 14)
+	root.add_child(title)
 
-	for txt in ["Nível 1", "Nível 2", "Sair"]:
-		var b = Button.new()
-		b.text = txt
-		b.custom_minimum_size = Vector2(240,55)
-		b.add_theme_font_size_override("font_size", 22)
-		vbox.add_child(b)
-		if txt=="Nível 1":
-			b.pressed.connect(func(): get_tree().change_scene_to_file("res://cenas/levels/level_1.tscn"))
-		elif txt=="Nível 2":
-			b.pressed.connect(func(): get_tree().change_scene_to_file("res://cenas/levels/level_2.tscn"))
-		else:
-			b.pressed.connect(func(): get_tree().quit())
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 40)
+	root.add_child(row)
+	var i := 0
+	for L in LEVELS:
+		var c := _card(L)
+		row.add_child(c)
+		c.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_interval(0.1 + i * 0.12)
+		tw.tween_callback(func(): UiKit.pop_in(c))
+		i += 1
 
-func _make_ui() -> void:
-	var ui := CanvasLayer.new()
-	ui.layer = 10
-	add_child(ui)
-	menu_ui = _panel("Arca de Noé", "Organize os animais por espécie", [_btn("Jogar", _on_play)] + ([] if OS.has_feature("web") else [_btn("Sair", _on_quit)]))
-	pause_ui = _panel("Jogo pausado", "", [_btn("Continuar", _on_continue), _btn("Novo jogo", _on_new), _btn("Voltar ao menu principal", _on_menu)])
-	pause_btn = _btn("II", func(): set_state("paused"), 56.0, 24)
-	pause_btn.custom_minimum_size = Vector2(56, 38)
-	pause_btn.position = Vector2(892, 12)
-	win_ui = _panel("Parabéns!", "Você completou as 3 fases e colocou todos os animais na arca!", [_btn("Jogar de novo", _on_new), _btn("Voltar ao menu principal", _on_menu)], 0.35, 60)
-	lose_ui = _panel("Tempo esgotado!", "Não deu tempo de organizar todos os animais.", [_btn("Tentar de novo", _on_retry), _btn("Voltar ao menu principal", _on_menu)], 0.5, 48)
-	ui.add_child(menu_ui)
-	ui.add_child(pause_ui)
-	ui.add_child(win_ui)
-	ui.add_child(lose_ui)
-	ui.add_child(pause_btn)
+	var back := UiKit.icon_button("back", func(): Game.go(Game.MAIN_MENU), "secondary", 64)
+	back.position = Vector2(24, 20)
+	add_child(back)
 
-func _btn(text: String, cb: Callable, w := 360.0, fs := 22) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(w, 52)
-	b.add_theme_font_size_override("font_size", fs)
-	b.add_theme_stylebox_override("normal", _style(Color("8a5a2a"), Color("3a2210")))
-	b.add_theme_stylebox_override("hover", _style(Color("c8782a"), Color("3a2210")))
-	b.add_theme_stylebox_override("pressed", _style(Color("6b3f1a"), Color("3a2210")))
-	b.add_theme_stylebox_override("focus", _style(Color("c8782a"), Color("ffd23f")))
-	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(cn, Color("fff3d6"))
-	b.pressed.connect(cb)
-	return b
-
-func set_state(s: String) -> void:
-	state = s
-	pause_btn.visible = s == "play"
-	win_ui.visible = s == "win"
-	lose_ui.visible = s == "lose"
-	pause_ui.visible = s == "paused"
-	menu_ui.visible = s == "menu"
-	touch_layer.visible = s == "play"
-
-func _on_play() -> void:
-	#setup_phase(0)
-	set_state("play")
-
-func _on_continue() -> void:
-	set_state("play")
-
-func _on_new() -> void:
-	#setup_phase(0)
-	set_state("play")
-
-func _on_retry() -> void:
-	#setup_phase(phase)
-	set_state("play")
-
-func fmt(sec: float) -> String:
-	var n := int(ceil(sec))
-	return "%d:%02d" % [n / 60, n % 60]
-
-func _on_menu() -> void:
-	set_state("menu")
-
-func _on_quit() -> void:
-	get_tree().quit()
-
-
-func _panel(title: String, sub: String, buttons: Array, dim_a := 0.6, tfs := 40) -> Control:
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0.02, 0.1, dim_a)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(dim)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(cc)
-	var box := PanelContainer.new()
-	var sb := _style(Color("5b3418"), Color("2a180a"))
-	sb.content_margin_left = 36
-	sb.content_margin_right = 36
-	sb.content_margin_top = 26
-	sb.content_margin_bottom = 30
-	box.add_theme_stylebox_override("panel", sb)
-	cc.add_child(box)
+func _card(L: Dictionary) -> Control:
+	var card := PanelContainer.new()
+	var st := UiKit.card(26)
+	st.content_margin_left = 18
+	st.content_margin_right = 18
+	st.content_margin_top = 18
+	st.content_margin_bottom = 20
+	card.add_theme_stylebox_override("panel", st)
+	card.custom_minimum_size = Vector2(410, 0)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	box.add_child(v)
-	v.add_child(_label(title, tfs, Color("ffd23f")))
-	if sub != "":
-		v.add_child(_label(sub, 16, Color("fff3d6")))
-	for b in buttons:
-		v.add_child(b)
-	return root
+	v.add_theme_constant_override("separation", 10)
+	card.add_child(v)
 
-func _label(text: String, fs: int, col: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", fs)
-	l.add_theme_color_override("font_color", col)
-	return l
+	var thumb := Control.new()
+	thumb.custom_minimum_size = Vector2(374, 176)
+	thumb.clip_contents = true
+	var n: int = L["n"]
+	thumb.draw.connect(func(): _draw_thumb(thumb, n))
+	thumbs.append(thumb)
+	v.add_child(thumb)
+	if Game.is_complete(n):
+		var badge := PanelContainer.new()
+		var bsb := UiKit.sb(UiKit.LEAF, 14, Color.WHITE, 2, 6)
+		bsb.content_margin_left = 10
+		bsb.content_margin_right = 12
+		bsb.content_margin_top = 2
+		bsb.content_margin_bottom = 4
+		badge.add_theme_stylebox_override("panel", bsb)
+		var bh := HBoxContainer.new()
+		var ic := TextureRect.new()
+		ic.texture = UiKit.icon("check", 20)
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		bh.add_child(ic)
+		bh.add_child(UiKit.label("Concluído", 16, Color.WHITE, 800))
+		badge.add_child(bh)
+		badge.position = Vector2(250, 10)
+		thumb.add_child(badge)
 
-func _style(c: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = c
-	sb.border_color = border
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	return sb
+	var head := UiKit.label("NÍVEL %d" % n, 16, UiKit.GOLD, 800)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(head)
+	var tl := UiKit.label(L["title"], 32, UiKit.CREAM, 900, 6)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(tl)
+	var d := UiKit.label(L["desc"], 17, Color(1, 0.96, 0.88, 0.85), 600)
+	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.custom_minimum_size = Vector2(374, 48)
+	v.add_child(d)
+
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 8)
+	for ch in L["chips"]:
+		var p := PanelContainer.new()
+		var cs := UiKit.sb(Color(1, 1, 1, 0.08), 14, Color(1, 1, 1, 0.18), 1)
+		cs.content_margin_left = 10
+		cs.content_margin_right = 12
+		cs.content_margin_top = 3
+		cs.content_margin_bottom = 5
+		p.add_theme_stylebox_override("panel", cs)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		var ic2 := TextureRect.new()
+		ic2.texture = UiKit.icon(ch[0], 18)
+		ic2.modulate = UiKit.GOLD
+		ic2.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		h.add_child(ic2)
+		h.add_child(UiKit.label(ch[1], 15, UiKit.CREAM, 700))
+		p.add_child(h)
+		chips.add_child(p)
+	v.add_child(chips)
+
+	var path: String = L["path"]
+	var b := UiKit.button("JOGAR", func(): Game.go(path), "primary", "play", Vector2(374, 62), 26)
+	v.add_child(b)
+	return card
+
+func _process(delta: float) -> void:
+	t += delta
+	for th in thumbs:
+		th.queue_redraw()
+
+func _draw_thumb(c: Control, n: int) -> void:
+	var r := Rect2(Vector2.ZERO, c.size)
+	var w := r.size.x
+	var h := r.size.y
+	if n == 1:
+		c.draw_style_box(_grad_box(Color("6fb3e8")), r)
+		c.draw_rect(Rect2(0, h * 0.35, w, h * 0.65), Color("a8d8f0"))
+		for i in 3:
+			var cx := fposmod(t * 14.0 + i * 140.0, w + 80.0) - 40.0
+			for o in [Vector2(-16, 4), Vector2(0, -6), Vector2(16, 4)]:
+				c.draw_circle(Vector2(cx, 30 + i * 12) + o, 14.0, Color(1, 1, 1, 0.9), true, -1.0, true)
+		for i in 7:
+			var tx := 20.0 + i * 58.0
+			c.draw_circle(Vector2(tx, h * 0.58), 26.0, Color("3f8a52"), true, -1.0, true)
+			c.draw_rect(Rect2(tx - 4, h * 0.6, 8, 20), Color("5b3a1e"))
+		c.draw_rect(Rect2(0, h * 0.74, w, h * 0.26), Color("5a8f3a"))
+		c.draw_rect(Rect2(0, h * 0.74, w, 6), Color("7ccf6a"))
+		c.draw_rect(Rect2(0, h * 0.78, w, h * 0.22), Color("6b4423"))
+		var gy := h * 0.75
+		_mini_animal(c, 7, Vector2(w * 0.72, gy), 48.0)
+		_mini_animal(c, 5, Vector2(w * 0.86, gy), 26.0)
+		var x := fposmod(t * 70.0, w + 80.0) - 40.0
+		CharacterArt.draw_noe(c, Transform2D(0.0, Vector2(x, gy)), 64.0, t, {"moving": true, "walk": t * 11.0})
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		for i in 26:
+			var dx := fposmod(i * 37.0 - t * 40.0, w)
+			var dy := fposmod(i * 23.0 + t * 260.0, h)
+			c.draw_line(Vector2(dx, dy), Vector2(dx + 2, dy - 10), Color(0.8, 0.9, 1.0, 0.45), 1.2, true)
+	else:
+		c.draw_style_box(_grad_box(Color("3a2210")), r)
+		for i in range(0, int(w), 28):
+			c.draw_line(Vector2(i, 0), Vector2(i, h), Color("2f1b0d"), 2.0)
+		for r2 in [90.0, 60.0, 36.0]:
+			c.draw_circle(Vector2(w * 0.5, 24), r2, Color(1, 0.75, 0.3, 0.07), true, -1.0, true)
+		c.draw_rect(Rect2(w * 0.5 - 6, 16, 12, 16), Color("ffcf5a"))
+		var pw := (w - 24.0) / 4.0
+		var sps := [0, 2, 9, 6]
+		for i in 4:
+			var px := 12.0 + i * pw
+			c.draw_rect(Rect2(px + 3, 46, pw - 6, 82), Color("4a2f17"))
+			c.draw_rect(Rect2(px + 3, 118, pw - 6, 10), Color("d9a441"))
+			c.draw_rect(Rect2(px, 40, 4, 92), Color("7a4a24"))
+			_mini_animal(c, sps[i], Vector2(px + pw * 0.5, 120 - absf(sin(t * 3.0 + i)) * 4.0), 44.0)
+		c.draw_rect(Rect2(0, 132, w, h - 132), Color("5b3418"))
+		var nx := w * 0.5 + sin(t * 1.2) * w * 0.3
+		var fl := -1.0 if cos(t * 1.2) < 0.0 else 1.0
+		CharacterArt.draw_noe(c, Transform2D(0.0, Vector2(fl, 1.0), 0.0, Vector2(nx, h - 6)), 62.0, t, {"moving": true, "walk": t * 11.0, "carry": true})
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
+		_mini_animal(c, 14, Vector2(nx, h - 66), 26.0)
+	c.draw_style_box(UiKit.sb(Color(0, 0, 0, 0), 16, Color(1, 1, 1, 0.25), 2), r)
+
+func _grad_box(col: Color) -> StyleBoxFlat:
+	return UiKit.sb(col, 16)
+
+func _mini_animal(c: Control, sp: int, feet: Vector2, hh: float) -> void:
+	if not tex.has(sp):
+		return
+	var tx: Texture2D = tex[sp]
+	var ts := tx.get_size()
+	var ww := ts.x * hh / ts.y
+	c.draw_texture_rect(tx, Rect2(feet.x - ww / 2.0, feet.y - hh, ww, hh), false)
+
+func on_back() -> void:
+	Game.go(Game.MAIN_MENU)

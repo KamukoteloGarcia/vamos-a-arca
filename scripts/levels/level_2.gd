@@ -35,9 +35,13 @@ var t := 0.0
 var pos := Vector2(CX, GY)
 var vy := 0.0
 var carry := -1
-var font: Font = ThemeDB.fallback_font
+var font: Font = UiKit.font(800)
+var ox := 0.0   # deslocamento para centrar o jogo (960x540) em ecrãs mais largos
+var oy := 0.0
+var touch_btns: Array = []
 var noe := {}
 var face := "front"
+var last_fl := 1.0
 var ark_xf := Transform2D.IDENTITY
 var hull_top := PackedVector2Array()
 var hull_bot := PackedVector2Array()
@@ -58,6 +62,12 @@ var fw_timer := 0.0
 var touch_layer: CanvasLayer
 
 func _ready() -> void:
+	scale = Vector2.ONE
+	var w := get_window()
+	w.content_scale_size = Vector2i(960, 540)
+	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	get_viewport().size_changed.connect(_layout)
 	_add_action("move_left", [KEY_LEFT, KEY_A])
 	_add_action("move_right", [KEY_RIGHT, KEY_D])
 	_add_action("jump", [KEY_SPACE, KEY_UP, KEY_W])
@@ -81,8 +91,37 @@ func _ready() -> void:
 		drops.append(Vector3(randf() * 1100.0, randf() * 540.0, randf_range(520.0, 800.0)))
 	_make_touch_buttons()
 	_make_ui()
+	_layout()
 	setup_phase(0)
 	set_state("menu")
+
+# Centra o tabuleiro e coloca os botões nos cantos da área segura.
+func _layout() -> void:
+	var vs := get_viewport_rect().size
+	ox = maxf(0.0, (vs.x - 960.0) * 0.5)
+	oy = maxf(0.0, (vs.y - 540.0) * 0.5)
+	position = Vector2(ox, oy)
+	var safe := Game.safe_rect(get_viewport())
+	var m := 16.0
+	if pause_btn != null:
+		pause_btn.position = Vector2(safe.end.x - pause_btn.custom_minimum_size.x - m, safe.position.y + 10.0)
+	for b in touch_btns:
+		var bw: float = b.texture_normal.get_width()
+		var by: float = safe.end.y - b.texture_normal.get_height() - m
+		match String(b.name):
+			"left": b.position = Vector2(safe.position.x + m, by)
+			"right": b.position = Vector2(safe.position.x + m + bw + 14.0, by)
+			"interact": b.position = Vector2(safe.end.x - bw - m, by)
+			"jump": b.position = Vector2(safe.end.x - (bw + m) * 2.0, by)
+
+func on_back() -> void:
+	if state == "play" or state == "paused":
+		set_state("play" if state == "paused" else "paused")
+	else:
+		_to_main_menu()
+
+func _to_main_menu() -> void:
+	Game.go(Game.MAIN_MENU)
 
 func _add_action(n: String, keys: Array) -> void:
 	if not InputMap.has_action(n):
@@ -94,93 +133,36 @@ func _add_action(n: String, keys: Array) -> void:
 
 func _make_touch_buttons() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 8
 	add_child(layer)
 	touch_layer = layer
-	var defs := [["left","move_left",Vector2(14,452)],["right","move_right",Vector2(98,452)],["jump","jump",Vector2(782,452)],["interact","interact",Vector2(866,452)]]
+	var defs := [["left", "move_left", "left"], ["right", "move_right", "right"], ["jump", "jump", "jump"], ["interact", "interact", "grab"]]
 	for d in defs:
 		var b := TouchScreenButton.new()
-		b.texture_normal = load("res://assets/ui/%s.png" % d[0])
+		b.name = d[0]
+		b.texture_normal = UiKit.touch_texture(d[2], false, 100)
+		b.texture_pressed = UiKit.touch_texture(d[2], true, 100)
 		b.action = d[1]
-		b.position = d[2]
-		b.scale = Vector2(0.8, 0.8)
-		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		b.visible = true
+		b.passby_press = true
 		layer.add_child(b)
+		touch_btns.append(b)
 
-# ---------- interface: menu principal e menu de pausa ----------
-func _style(c: Color, border: Color) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = c
-	sb.border_color = border
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 10
-	sb.content_margin_bottom = 10
-	return sb
-
-func _btn(text: String, cb: Callable, w := 360.0, fs := 22) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(w, 52)
-	b.add_theme_font_size_override("font_size", fs)
-	b.add_theme_stylebox_override("normal", _style(Color("8a5a2a"), Color("3a2210")))
-	b.add_theme_stylebox_override("hover", _style(Color("c8782a"), Color("3a2210")))
-	b.add_theme_stylebox_override("pressed", _style(Color("6b3f1a"), Color("3a2210")))
-	b.add_theme_stylebox_override("focus", _style(Color("c8782a"), Color("ffd23f")))
-	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(cn, Color("fff3d6"))
-	b.pressed.connect(cb)
-	return b
-
-func _label(text: String, fs: int, col: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", fs)
-	l.add_theme_color_override("font_color", col)
-	return l
-
-func _panel(title: String, sub: String, buttons: Array, dim_a := 0.6, tfs := 40) -> Control:
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0.02, 0.1, dim_a)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(dim)
-	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(cc)
-	var box := PanelContainer.new()
-	var sb := _style(Color("5b3418"), Color("2a180a"))
-	sb.content_margin_left = 36
-	sb.content_margin_right = 36
-	sb.content_margin_top = 26
-	sb.content_margin_bottom = 30
-	box.add_theme_stylebox_override("panel", sb)
-	cc.add_child(box)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	box.add_child(v)
-	v.add_child(_label(title, tfs, Color("ffd23f")))
-	if sub != "":
-		v.add_child(_label(sub, 16, Color("fff3d6")))
-	for b in buttons:
-		v.add_child(b)
-	return root
-
+# ---------- interface: janelas (UiKit) ----------
 func _make_ui() -> void:
 	var ui := CanvasLayer.new()
 	ui.layer = 10
 	add_child(ui)
-	menu_ui = _panel("Arca de Noé", "Organize os animais por espécie", [_btn("Jogar", _on_play)] + ([] if OS.has_feature("web") else [_btn("Sair", _on_quit)]))
-	pause_ui = _panel("Jogo pausado", "", [_btn("Continuar", _on_continue), _btn("Novo jogo", _on_new), _btn("Voltar ao menu principal", _on_menu)])
-	pause_btn = _btn("II", func(): set_state("paused"), 56.0, 24)
-	pause_btn.custom_minimum_size = Vector2(56, 38)
-	pause_btn.position = Vector2(892, 12)
-	win_ui = _panel("Parabéns!", "Você completou as 3 fases e colocou todos os animais na arca!", [_btn("Jogar de novo", _on_new), _btn("Voltar ao menu principal", _on_menu)], 0.35, 60)
-	lose_ui = _panel("Tempo esgotado!", "Não deu tempo de organizar todos os animais.", [_btn("Tentar de novo", _on_retry), _btn("Voltar ao menu principal", _on_menu)], 0.5, 48)
+	var big := Vector2(330, 64)
+	var mid := Vector2(330, 54)
+	menu_ui = UiKit.modal("Nível 2 · Dentro da Arca", "Leva cada animal à sua baia: domésticos à esquerda, selvagens à direita.\nE (ou o botão da mão) para pegar e largar.",
+		[UiKit.button("Começar", _on_play, "primary", "play", big, 26), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.55, 44)
+	pause_ui = UiKit.modal("Pausa", "", [UiKit.button("Continuar", _on_continue, "primary", "play", big, 26),
+		UiKit.button("Recomeçar", _on_new, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.6, 50)
+	pause_btn = UiKit.icon_button("pause", func(): set_state("paused"), "secondary", 58)
+	win_ui = UiKit.modal("Parabéns!", "Completaste as 3 fases e todos os animais estão na Arca!",
+		[UiKit.button("Jogar de novo", _on_new, "primary", "restart", big, 24), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.35, 60)
+	lose_ui = UiKit.modal("Tempo esgotado!", "Não deu tempo de organizar todos os animais.",
+		[UiKit.button("Tentar de novo", _on_retry, "primary", "restart", big, 24), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.5, 48, Color("8fd3ff"))
 	ui.add_child(menu_ui)
 	ui.add_child(pause_ui)
 	ui.add_child(win_ui)
@@ -194,7 +176,10 @@ func set_state(s: String) -> void:
 	lose_ui.visible = s == "lose"
 	pause_ui.visible = s == "paused"
 	menu_ui.visible = s == "menu"
-	touch_layer.visible = s == "play"
+	touch_layer.visible = s == "play" and Game.touch_controls
+	if s == "win":
+		Game.sfx("win")
+		Game.mark_complete(2)
 
 func _on_play() -> void:
 	setup_phase(0)
@@ -216,7 +201,7 @@ func fmt(sec: float) -> String:
 	return "%d:%02d" % [n / 60, n % 60]
 
 func _on_menu() -> void:
-	set_state("menu")
+	_to_main_menu()
 
 func _on_quit() -> void:
 	get_tree().quit()
@@ -307,6 +292,7 @@ func act() -> void:
 		if cur != -1 and absf(pos.x - CX) < 55.0 and pos.y >= GY:
 			carry = cur
 			cur = -1
+			Game.sfx("click", 1.3)
 		return
 	var s := slot_under()
 	if s == -1:
@@ -318,6 +304,7 @@ func act() -> void:
 		carry = -1
 		cur = q.pop_front() if not q.is_empty() else -1
 		burst(slot_center(s), 16)
+		Game.sfx("pickup", 1.0 + score * 0.02)
 		if score == total:
 			if phase == 2:
 				win_timer = 1.6
@@ -326,6 +313,7 @@ func act() -> void:
 			msg = "Certo! %s a bordo!" % NAMES[slot_sp[s]]
 	else:
 		shake[s] = 0.35
+		Game.sfx("wrong")
 		cur = carry
 		carry = -1
 		msg = "Ops! Essa baia é de %s. Tente outra vez." % NAMES[slot_sp[s]]
@@ -340,6 +328,7 @@ func _process(delta: float) -> void:
 	pos.x = clampf(pos.x + mv * 204.0 * delta, 20.0, 940.0)
 	if playing and Input.is_action_just_pressed("jump") and pos.y >= GY:
 		vy = -660.0
+		Game.sfx("jump")
 	if playing:
 		vy += 2160.0 * delta
 		pos.y += vy * delta
@@ -382,6 +371,7 @@ func _process(delta: float) -> void:
 	flash = maxf(0.0, flash - delta)
 	if flash <= 0.0 and randf() < 0.003:
 		flash = 0.3
+		Game.sfx("thunder", randf_range(0.8, 1.1))
 		bolt = PackedVector2Array()
 		var bx := randf_range(80.0, 880.0)
 		var by := 60.0
@@ -423,11 +413,13 @@ func plate(s: String, px: float, py: float, w: float, col: Color, h := 30.0, fs 
 
 func wave(y0: float, amp: float, fq: float, sp: float, col: Color) -> void:
 	var pts := PackedVector2Array()
-	for x in range(0, 961, 20):
+	var x0 := int(-ox) - 20
+	var x1 := int(960.0 + ox) + 20
+	for x in range(x0, x1 + 1, 20):
 		pts.append(Vector2(x, y0 + sin(x * fq + t * sp) * amp))
-	draw_polyline(pts, Color(1, 1, 1, 0.45), 3.0)
-	pts.append(Vector2(960, 540))
-	pts.append(Vector2(0, 540))
+	draw_polyline(pts, Color(1, 1, 1, 0.45), 3.0, true)
+	pts.append(Vector2(x1, 540.0 + oy + 40.0))
+	pts.append(Vector2(x0, 540.0 + oy + 40.0))
 	draw_colored_polygon(pts, col)
 
 # animação própria de cada espécie; devolve a transformação local (origem = pés)
@@ -575,8 +567,9 @@ func star(p: Vector2, s: float, col: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(r, -r), p + Vector2(s, 0), p + Vector2(r, r), p + Vector2(0, s), p + Vector2(-r, r), p + Vector2(-s, 0), p + Vector2(-r, -r)]), col)
 
 func _draw() -> void:
-	# céu noturno
-	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(960, 0), Vector2(960, 470), Vector2(0, 470)]), PackedColorArray([Color("070b1f"), Color("070b1f"), Color("22305f"), Color("22305f")]))
+	# céu noturno (cobre o ecrã inteiro, mesmo fora dos 960x540)
+	var vs := get_viewport_rect().size
+	draw_polygon(PackedVector2Array([Vector2(-ox, -oy), Vector2(vs.x - ox, -oy), Vector2(vs.x - ox, 470), Vector2(-ox, 470)]), PackedColorArray([Color("070b1f"), Color("070b1f"), Color("22305f"), Color("22305f")]))
 	for k in 45:
 		var sa := 0.45 + 0.45 * sin(t * 2.0 + k)
 		draw_circle(Vector2(fposmod(k * 97.3, 960.0), fposmod(k * 53.7, 280.0) + 8.0), 1.4, Color(1, 1, 0.9, sa))
@@ -678,10 +671,18 @@ func _draw() -> void:
 	# Noé
 	var moving := state == "play" and Input.get_axis("move_left", "move_right") != 0.0 and pos.y >= GY
 	var nb := absf(sin(t * 11.0)) * 3.0 if moving else 0.0
+	var ell := PackedVector2Array()
+	for k in 16:
+		ell.append(Vector2(pos.x, GY) + Vector2(cos(k / 16.0 * TAU) * 18.0, sin(k / 16.0 * TAU) * 4.0))
+	draw_colored_polygon(ell, Color(0, 0, 0, 0.3))
 	draw_circle(pos + Vector2(0, -40), 70.0, Color(1, 0.85, 0.5, 0.10))
-	var nt: Texture2D = noe[face]
-	var ns := nt.get_size()
-	draw_texture(nt, Vector2(pos.x - ns.x / 2.0, pos.y - ns.y - nb))
+	var ns := Vector2(44, 92)
+	var fl := -1.0 if face == "left" else 1.0
+	if face == "left" or face == "right":
+		last_fl = fl
+	var nxf := ark_xf * Transform2D(0.0, Vector2(last_fl, 1.0), 0.0, pos - Vector2(0, nb * 0.3))
+	CharacterArt.draw_noe(self, nxf, 92.0, t, {"moving": moving, "walk": t * 11.0, "air": 0.0 if pos.y >= GY else 1.0, "carry": carry != -1, "cheer": state == "win"})
+	draw_set_transform_matrix(ark_xf)
 	if carry != -1:
 		var sw := sin(t * 10.0) * 0.15 if moving else sin(t * 2.0) * 0.05
 		var c := cos(sw)
@@ -712,14 +713,26 @@ func _draw() -> void:
 		draw_rect(Rect2(0, 0, 960, 540), Color(1, 1, 1, flash * 0.3))
 	# HUD
 	if state != "menu":
-		draw_rect(Rect2(12, 10, 250, 60), Color("6b3f1a"))
-		draw_string(font, Vector2(24, 38), "Arca de Noé", HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
-		draw_string(font, Vector2(24, 58), "Organize os animais por espécie", HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+		var dark := Color(0.08, 0.05, 0.03, 0.78)
+		draw_style_box(_sb(dark, 16, UiKit.GOLD_DARK, 2), Rect2(12, 10, 250, 58))
+		draw_string(font, Vector2(26, 35), "NÍVEL 2 · Arca", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UiKit.GOLD)
+		draw_string(UiKit.font(600), Vector2(26, 56), "Organiza os animais", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiKit.CREAM)
 		var low := time_left < 10.0 and score < total
-		draw_rect(Rect2(396, 14, 134, 36), Color("7a1f1f") if low else Color("0d3552"))
-		draw_string(font, Vector2(408, 39), "Tempo " + fmt(time_left), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("ff8a8a") if (low and fmod(t, 1.0) < 0.5) else Color.WHITE)
-		draw_rect(Rect2(540, 14, 342, 36), Color("0d3552"))
-		draw_string(font, Vector2(552, 38), "Fase %d/3  ★ Espécies: %d/%d" % [phase + 1, score, total], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ffd23f"))
+		var blink := low and fmod(t, 1.0) < 0.5
+		draw_style_box(_sb(Color(0.5, 0.08, 0.08, 0.88) if low else dark, 16, Color("ff8a8a") if low else UiKit.GOLD_DARK, 2), Rect2(392, 12, 140, 42))
+		draw_texture(UiKit.icon("clock", 22), Vector2(404, 22), Color("ffb0b0") if blink else UiKit.CREAM)
+		draw_string(font, Vector2(434, 41), fmt(time_left), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd0d0") if blink else Color.WHITE)
+		draw_style_box(_sb(dark, 16, UiKit.GOLD_DARK, 2), Rect2(542, 12, 330, 42))
+		draw_string(font, Vector2(556, 40), "Fase %d/3  ·  Espécies %d/%d" % [phase + 1, score, total], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UiKit.GOLD)
 		if state != "win" and (mt > 0.0 or score == total):
-			draw_rect(Rect2(184, 490, 592, 38), Color(0.05, 0.2, 0.32, 0.87))
-			txt(msg, 480, 514, 14)
+			var w := minf(font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 48.0, 600.0)
+			var r := Rect2(480.0 - w * 0.5, 488, w, 40)
+			draw_style_box(_sb(Color(0.06, 0.1, 0.18, 0.9), 20, Color(UiKit.GOLD, 0.8), 2), r)
+			draw_string(font, Vector2(r.position.x, 514), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 15, Color.WHITE)
+
+var _sb_cache := {}
+func _sb(bg: Color, radius: int, border: Color, bw: int) -> StyleBoxFlat:
+	var key := "%s|%d|%s|%d" % [bg.to_html(), radius, border.to_html(), bw]
+	if not _sb_cache.has(key):
+		_sb_cache[key] = UiKit.sb(bg, radius, border, bw)
+	return _sb_cache[key]

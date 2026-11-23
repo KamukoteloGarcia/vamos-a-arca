@@ -2,6 +2,11 @@
 
 [ext_resource type="Script" uid="uid://xtck57k5d754" path="res://scripts/options_menu.gd" id="1_se6jx"]
 
-[node name="OptionsMenu" type="Node2D" unique_id=909445488]
+[node name="OptionsMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 script = ExtResource("1_se6jx")
-metadata/_edit_lock_ = true

@@ -10,17 +10,27 @@ config_version=5
 
 [application]
 
-config/name="Vamos à Arca 2D"
-run/main_scene="uid://bkx64y75sqi6j"
+config/name="Vamos à Arca"
+config/version="1.1.0"
+run/main_scene="res://cenas/splash.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.043, 0.078, 0.188, 1)
+boot_splash/show_image=false
 config/icon="res://icon.svg"
+
+[autoload]
+
+Game="*res://scripts/autoload/game.gd"
 
 [display]
 
+window/size/viewport_width=1166
+window/size/viewport_height=656
 window/size/borderless=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/stretch/scale_mode="integer"
+window/stretch/scale_mode="fractional"
+window/handheld/orientation=4
 
 [global_group]
 

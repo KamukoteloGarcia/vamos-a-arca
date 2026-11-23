@@ -1,0 +1,338 @@
+class_name UiKit
+extends RefCounted
+# =====================================================================
+# Kit de interface partilhado por todas as cenas:
+#  - paleta de cores, fontes e tema global
+#  - ícones vetoriais (SVG gerado em runtime, nítidos em qualquer ecrã)
+#  - botões com animação (hover / clique), painéis e janelas modais
+# =====================================================================
+
+# ---- paleta ----
+const WOOD_DARK := Color("2b1a0e")
+const WOOD := Color("6b3f1a")
+const WOOD_LIGHT := Color("a56a33")
+const GOLD := Color("ffc94a")
+const GOLD_DARK := Color("c7861c")
+const CREAM := Color("fff4dc")
+const INK := Color("3b2312")
+const SKY := Color("2f6fb5")
+const LEAF := Color("3fa34d")
+const DANGER := Color("d9534f")
+
+static var _fonts := {}
+static var _icons := {}
+static var _theme: Theme
+
+# ---------------------------------------------------------------------
+# Fontes (fonte do sistema: Nunito/Segoe UI no PC, Roboto no Android)
+# ---------------------------------------------------------------------
+static func font(weight := 700) -> Font:
+	if _fonts.has(weight):
+		return _fonts[weight]
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(["Nunito", "Fredoka", "Segoe UI", "Roboto", "Noto Sans", "Helvetica", "Arial", "sans-serif"])
+	f.font_weight = weight
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	_fonts[weight] = f
+	return f
+
+# ---------------------------------------------------------------------
+# StyleBoxes
+# ---------------------------------------------------------------------
+static func sb(bg: Color, radius := 16, border := Color.TRANSPARENT, bw := 0, shadow := 0, shadow_off := Vector2(0, 4)) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(radius)
+	s.corner_detail = 10
+	s.anti_aliasing = true
+	if bw > 0:
+		s.border_color = border
+		s.set_border_width_all(bw)
+	if shadow > 0:
+		s.shadow_color = Color(0, 0, 0, 0.38)
+		s.shadow_size = shadow
+		s.shadow_offset = shadow_off
+	return s
+
+# Botão "3D": a borda de baixo mais grossa dá relevo; ao carregar, afunda.
+static func _btn_box(bg: Color, edge: Color, pressed := false) -> StyleBoxFlat:
+	var s := sb(bg, 18, edge, 3, 0 if pressed else 6, Vector2(0, 3))
+	s.border_width_bottom = 3 if pressed else 7
+	s.content_margin_left = 22
+	s.content_margin_right = 22
+	s.content_margin_top = 10 + (4 if pressed else 0)
+	s.content_margin_bottom = 10
+	return s
+
+# Card de painel (madeira escura translúcida com moldura dourada)
+static func card(radius := 24) -> StyleBoxFlat:
+	var s := sb(Color(0.13, 0.08, 0.04, 0.94), radius, GOLD_DARK, 3, 22, Vector2(0, 10))
+	s.content_margin_left = 36
+	s.content_margin_right = 36
+	s.content_margin_top = 28
+	s.content_margin_bottom = 30
+	return s
+
+# ---------------------------------------------------------------------
+# Tema global (aplicado à janela raiz pelo autoload Game)
+# ---------------------------------------------------------------------
+static func make_theme() -> Theme:
+	if _theme != null:
+		return _theme
+	var th := Theme.new()
+	th.default_font = font(700)
+	th.default_font_size = 20
+	th.set_color("font_color", "Label", CREAM)
+	th.set_stylebox("panel", "PanelContainer", card())
+	th.set_stylebox("panel", "Panel", card())
+	# botão base (secundário)
+	_apply_button_styles(th, "Button", "secondary")
+	# slider
+	var track := sb(Color(0, 0, 0, 0.45), 8)
+	track.content_margin_top = 6
+	track.content_margin_bottom = 6
+	th.set_stylebox("slider", "HSlider", track)
+	var fill := sb(GOLD, 8)
+	fill.content_margin_top = 6
+	fill.content_margin_bottom = 6
+	th.set_stylebox("grabber_area", "HSlider", fill)
+	th.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	th.set_icon("grabber", "HSlider", icon("knob", 30))
+	th.set_icon("grabber_highlight", "HSlider", icon("knob", 34))
+	# CheckButton (interruptor)
+	th.set_icon("checked", "CheckButton", icon("toggle_on", 56))
+	th.set_icon("unchecked", "CheckButton", icon("toggle_off", 56))
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		th.set_color(k, "CheckButton", CREAM)
+	th.set_stylebox("normal", "CheckButton", StyleBoxEmpty.new())
+	th.set_stylebox("hover", "CheckButton", StyleBoxEmpty.new())
+	th.set_stylebox("pressed", "CheckButton", StyleBoxEmpty.new())
+	th.set_stylebox("hover_pressed", "CheckButton", StyleBoxEmpty.new())
+	th.set_stylebox("focus", "CheckButton", StyleBoxEmpty.new())
+	_theme = th
+	return th
+
+static func _variant_colors(variant: String) -> Array:
+	match variant:
+		"primary":
+			return [GOLD, Color("ffd978"), Color("f0b431"), GOLD_DARK, INK]
+		"green":
+			return [Color("4cb85a"), Color("62cc70"), Color("3fa34d"), Color("23692c"), Color.WHITE]
+		"danger":
+			return [DANGER, Color("e86b67"), Color("c44440"), Color("7e2422"), Color.WHITE]
+		"ghost":
+			return [Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.18), Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.25), CREAM]
+		_:
+			return [Color("8a5a2a"), Color("a36c35"), Color("74481f"), Color("3e230f"), CREAM]
+
+static func _apply_button_styles(target: Object, type_name: String, variant: String) -> void:
+	var c := _variant_colors(variant)
+	var boxes := {
+		"normal": _btn_box(c[0], c[3]),
+		"hover": _btn_box(c[1], c[3]),
+		"pressed": _btn_box(c[2], c[3], true),
+		"hover_pressed": _btn_box(c[2], c[3], true),
+		"disabled": _btn_box(Color(0.4, 0.4, 0.4, 0.6), Color(0.2, 0.2, 0.2, 0.6)),
+		"focus": StyleBoxEmpty.new(),
+	}
+	for k in boxes:
+		if target is Theme:
+			(target as Theme).set_stylebox(k, type_name, boxes[k])
+		else:
+			(target as Control).add_theme_stylebox_override(k, boxes[k])
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color",
+			"icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+		if target is Theme:
+			(target as Theme).set_color(k, type_name, c[4])
+		else:
+			(target as Control).add_theme_color_override(k, c[4])
+
+# ---------------------------------------------------------------------
+# Widgets
+# ---------------------------------------------------------------------
+# Botão animado. variant: primary | secondary | green | danger | ghost
+static func button(text: String, cb: Callable, variant := "secondary", icon_name := "", min_size := Vector2(300, 64), fs := 24) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = min_size
+	b.focus_mode = Control.FOCUS_NONE  # o ESPAÇO (salto) não volta a "clicar" no botão
+	b.add_theme_font_override("font", font(800))
+	b.add_theme_font_size_override("font_size", fs)
+	_apply_button_styles(b, "Button", variant)
+	if icon_name != "":
+		b.icon = icon(icon_name, int(fs * 1.15))
+		b.add_theme_constant_override("h_separation", 12)
+	if variant == "primary":
+		b.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.35))
+		b.add_theme_constant_override("outline_size", 2)
+	_animate_button(b)
+	b.pressed.connect(func():
+		Game.sfx("click")
+		cb.call())
+	return b
+
+# Botão redondo só com ícone (pausa, voltar...)
+static func icon_button(icon_name: String, cb: Callable, variant := "secondary", px := 60) -> Button:
+	var b := button("", cb, variant, "", Vector2(px, px), 22)
+	b.icon = icon(icon_name, int(px * 0.5))
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for k in ["normal", "hover", "pressed", "hover_pressed"]:
+		var s := b.get_theme_stylebox(k).duplicate() as StyleBoxFlat
+		s.set_corner_radius_all(int(px / 2.0))
+		s.content_margin_left = 8
+		s.content_margin_right = 8
+		b.add_theme_stylebox_override(k, s)
+	return b
+
+static func _animate_button(b: Button) -> void:
+	b.resized.connect(func(): b.pivot_offset = b.size * 0.5)
+	var to := func(sc: float, d: float):
+		if not b.is_inside_tree():
+			return
+		var tw := b.create_tween()
+		tw.tween_property(b, "scale", Vector2(sc, sc), d).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	b.mouse_entered.connect(func(): to.call(1.05, 0.18))
+	b.mouse_exited.connect(func(): to.call(1.0, 0.18))
+	b.button_down.connect(func(): to.call(0.94, 0.08))
+	b.button_up.connect(func(): to.call(1.0, 0.2))
+
+static func label(text: String, fs := 20, col := CREAM, weight := 700, outline := 0, outline_col := WOOD_DARK) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", font(weight))
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	if outline > 0:
+		l.add_theme_color_override("font_outline_color", outline_col)
+		l.add_theme_constant_override("outline_size", outline)
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+		l.add_theme_constant_override("shadow_offset_x", 0)
+		l.add_theme_constant_override("shadow_offset_y", int(outline * 0.6) + 2)
+	return l
+
+# Janela modal centrada: fundo escurecido + card com título, subtítulo e botões.
+# O Label do subtítulo fica em root.get_meta("sub") para poder ser alterado depois.
+static func modal(title: String, sub: String, buttons: Array, dim_a := 0.6, tfs := 44, title_col := GOLD) -> Control:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.08, dim_a)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", card())
+	cc.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(v)
+	v.add_child(label(title, tfs, title_col, 900, 10))
+	var sep := ColorRect.new()
+	sep.color = Color(GOLD_DARK, 0.6)
+	sep.custom_minimum_size = Vector2(0, 3)
+	v.add_child(sep)
+	var sl := label(sub, 18, CREAM, 600)
+	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sl.custom_minimum_size = Vector2(380, 0)
+	sl.visible = sub != ""
+	v.add_child(sl)
+	root.set_meta("sub", sl)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 4)
+	v.add_child(gap)
+	for b in buttons:
+		v.add_child(b)
+	# animação de entrada sempre que fica visível
+	root.visibility_changed.connect(func():
+		if root.visible and root.is_inside_tree():
+			pop_in(box, dim))
+	return root
+
+static func pop_in(box: Control, dim: CanvasItem = null) -> void:
+	box.modulate.a = 0.0
+	var tw := box.create_tween()
+	tw.tween_callback(func():
+		box.pivot_offset = box.size * 0.5
+		box.scale = Vector2(0.86, 0.86))
+	tw.set_parallel(true)
+	tw.tween_property(box, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(box, "modulate:a", 1.0, 0.2)
+	if dim != null:
+		dim.modulate.a = 0.0
+		tw.tween_property(dim, "modulate:a", 1.0, 0.25)
+
+# ---------------------------------------------------------------------
+# Ícones SVG (viewBox 24x24, desenhados a branco e tingidos pelo tema)
+# ---------------------------------------------------------------------
+const _S := "fill='none' stroke='#fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'"
+const ICONS := {
+	"play": "<path d='M8 4.8v14.4c0 .8.9 1.3 1.6.8l11-7.2c.6-.4.6-1.2 0-1.6l-11-7.2C8.9 3.5 8 4 8 4.8z' fill='#fff'/>",
+	"pause": "<rect x='5.5' y='4.5' width='4.6' height='15' rx='1.4' fill='#fff'/><rect x='13.9' y='4.5' width='4.6' height='15' rx='1.4' fill='#fff'/>",
+	"grid": "<rect x='3.5' y='3.5' width='7' height='7' rx='2' fill='#fff'/><rect x='13.5' y='3.5' width='7' height='7' rx='2' fill='#fff'/><rect x='3.5' y='13.5' width='7' height='7' rx='2' fill='#fff'/><rect x='13.5' y='13.5' width='7' height='7' rx='2' fill='#fff'/>",
+	"gear": "<circle cx='12' cy='12' r='3.2' S/><path d='M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9' S/><circle cx='12' cy='12' r='6.6' S/>",
+	"power": "<path d='M12 3v8' S/><path d='M6.6 6.6a7.6 7.6 0 1 0 10.8 0' S/>",
+	"back": "<path d='M15 4.5L7.5 12 15 19.5' S/>",
+	"restart": "<path d='M4.5 12a7.5 7.5 0 1 0 2.4-5.5' S/><path d='M4.5 3.5v5h5' S/>",
+	"home": "<path d='M3.5 11.5L12 4l8.5 7.5' S/><path d='M6 10v10h4.5v-5.5h3V20H18V10' S/>",
+	"next": "<path d='M5 12h13M12.5 5.5L19 12l-6.5 6.5' S/>",
+	"star": "<path d='M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9z' fill='#fff'/>",
+	"lock": "<rect x='4.5' y='10.5' width='15' height='10.5' rx='2.5' fill='#fff'/><path d='M8 10.5V7.5a4 4 0 0 1 8 0v3' S/>",
+	"check": "<path d='M5 12.5l4.5 4.5L19.5 7' S/>",
+	"info": "<circle cx='12' cy='12' r='9' S/><path d='M12 11v6' S/><circle cx='12' cy='7.4' r='1.6' fill='#fff'/>",
+	"volume": "<path d='M4 9.5h3.5L12.5 5v14l-5-4.5H4z' fill='#fff'/><path d='M16 8.5a5 5 0 0 1 0 7M18.8 6a8.6 8.6 0 0 1 0 12' S/>",
+	"clock": "<circle cx='12' cy='12' r='8.6' S/><path d='M12 7.2V12l3.4 2.2' S/>",
+	"paw": "<ellipse cx='12' cy='15.5' rx='5' ry='4.2' fill='#fff'/><circle cx='6' cy='10' r='2.2' fill='#fff'/><circle cx='9.6' cy='6.4' r='2.2' fill='#fff'/><circle cx='14.4' cy='6.4' r='2.2' fill='#fff'/><circle cx='18' cy='10' r='2.2' fill='#fff'/>",
+	"left": "<path d='M14.5 5L7.5 12l7 7' fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/>",
+	"right": "<path d='M9.5 5l7 7-7 7' fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/>",
+	"jump": "<path d='M5 15l7-7 7 7' fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/>",
+	"grab": "<path d='M12 3.5v10M7.5 9.5l4.5 4.5 4.5-4.5' S/><path d='M4.5 19.5h15' S/>",
+	"knob": "<circle cx='12' cy='12' r='9' fill='#fff4dc' stroke='#c7861c' stroke-width='2.4'/>",
+	"toggle_on": "<rect x='1' y='6' width='22' height='12' rx='6' fill='#4cb85a'/><circle cx='17' cy='12' r='4.6' fill='#fff'/>",
+	"toggle_off": "<rect x='1' y='6' width='22' height='12' rx='6' fill='#5a4a3c'/><circle cx='7' cy='12' r='4.6' fill='#d8cbb8'/>",
+}
+
+static func icon(name: String, px := 28) -> Texture2D:
+	var key := "%s@%d" % [name, px]
+	if _icons.has(key):
+		return _icons[key]
+	var body: String = String(ICONS.get(name, ICONS["star"])).replace(" S/>", " " + _S + "/>")
+	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'>%s</svg>" % body
+	var img := Image.new()
+	var tex: Texture2D = null
+	if img.load_svg_from_string(svg, px / 24.0) == OK:
+		tex = ImageTexture.create_from_image(img)
+	else:
+		push_warning("Ícone SVG inválido: " + name)
+		var blank := Image.create(px, px, false, Image.FORMAT_RGBA8)
+		tex = ImageTexture.create_from_image(blank)
+	_icons[key] = tex
+	return tex
+
+# Textura para os botões de toque (círculo translúcido + ícone)
+static func touch_texture(icon_name: String, pressed := false, px := 132) -> Texture2D:
+	var key := "touch_%s_%s_%d" % [icon_name, pressed, px]
+	if _icons.has(key):
+		return _icons[key]
+	# (o renderizador SVG não aceita rgba(): usar fill-opacity / stroke-opacity)
+	var fill := "fill='#ffc94a' fill-opacity='0.88'" if pressed else "fill='#180e06' fill-opacity='0.38'"
+	var ring := "stroke='#fff4dc' stroke-opacity='%s'" % ("1" if pressed else "0.8")
+	var body: String = String(ICONS.get(icon_name, ICONS["star"])).replace(" S/>", " " + _S + "/>")
+	if pressed:
+		body = body.replace("#fff", "#3b2312")
+	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'>" \
+		+ "<circle cx='60' cy='63' r='54' fill='#000' fill-opacity='0.2'/>" \
+		+ "<circle cx='60' cy='60' r='54' %s %s stroke-width='4'/>" % [fill, ring] \
+		+ "<g transform='translate(30 30) scale(2.5)'>%s</g></svg>" % body
+	var img := Image.new()
+	var tex: Texture2D = null
+	if img.load_svg_from_string(svg, px / 120.0) == OK:
+		tex = ImageTexture.create_from_image(img)
+	else:
+		tex = load("res://assets/ui/%s.png" % icon_name) if ResourceLoader.exists("res://assets/ui/%s.png" % icon_name) else null
+	_icons[key] = tex
+	return tex
