@@ -94,7 +94,7 @@ func _ready() -> void:
 	_make_ui()
 	_layout()
 	setup_phase(0)
-	set_state("menu")
+	set_state("play")  # começa logo a jogar (sem janela de introdução)
 
 # Centra o tabuleiro e coloca os botões nos cantos da área segura.
 func _layout() -> void:

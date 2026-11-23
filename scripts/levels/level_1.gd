@@ -284,7 +284,7 @@ func _ready() -> void:
 	_make_ui()
 	_layout()
 	_start_level()
-	set_state("intro")
+	set_state("play")  # começa logo a jogar (sem janela de introdução)
 
 func _add_action(n: String, keys: Array) -> void:
 	if not InputMap.has_action(n):
@@ -469,10 +469,10 @@ func _on_retry() -> void:
 	_start_level()
 	set_state("play")
 
-# "Novo Jogo": recomeça do zero e volta ao ecrã de introdução do Nível 1.
+# "Novo Jogo": recomeça o Nível 1 do zero.
 func _on_new() -> void:
 	_start_level()
-	set_state("intro")
+	set_state("play")
 
 func _on_next_level() -> void:
 	Game.go("res://cenas/levels/level_2.tscn")
