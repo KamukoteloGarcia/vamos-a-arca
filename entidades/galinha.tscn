@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://cpcjs3aebef5c"]
+
+[ext_resource type="Script" uid="uid://c1saqirjw7q72" path="res://scripts/galinha.gd" id="1_dcmnd"]
+[ext_resource type="Texture2D" uid="uid://432pkyyv81ov" path="res://assets/animals/5.png" id="1_sh8d5"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h7djg"]
+size = Vector2(68, 76)
+
+[node name="Galinha" type="Area2D" unique_id=1341278524]
+script = ExtResource("1_dcmnd")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=660022478]
+position = Vector2(42, 39)
+shape = SubResource("RectangleShape2D_h7djg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=548176243]
+position = Vector2(41, 38)
+texture = ExtResource("1_sh8d5")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

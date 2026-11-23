@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://bil66g2ifetel"]
+
+[ext_resource type="Script" uid="uid://2fn1sxblcnjn" path="res://scripts/levels/level_2.gd" id="1_2w2d4"]
+
+[node name="Main" type="Node2D" unique_id=1732505635]
+script = ExtResource("1_2w2d4")
+
+[node name="Button" type="Button" parent="." unique_id=2052263177]
+offset_left = 381.0
+offset_top = 215.0
+offset_right = 523.0
+offset_bottom = 246.0
+text = "kbkkbkbkbbkbkb"

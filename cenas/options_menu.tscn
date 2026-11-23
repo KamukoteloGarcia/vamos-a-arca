@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://caan4jwqqbtcs"]
+
+[ext_resource type="Script" uid="uid://xtck57k5d754" path="res://scripts/options_menu.gd" id="1_se6jx"]
+
+[node name="OptionsMenu" type="Node2D" unique_id=909445488]
+script = ExtResource("1_se6jx")
+metadata/_edit_lock_ = true

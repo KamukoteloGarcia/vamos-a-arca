@@ -1,0 +1,75 @@
+[gd_scene format=3 uid="uid://htq2pbn0qcpp"]
+
+[ext_resource type="Texture2D" uid="uid://bi4vdqiwqaddb" path="res://assets/enimies/enemies.png" id="1_c5k7m"]
+[ext_resource type="Script" uid="uid://dn8cvbx5ywmlp" path="res://scripts/enemie.gd" id="1_mmwxe"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_h7djg"]
+radius = 41.0
+height = 112.0
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_mmwxe"]
+atlas = ExtResource("1_c5k7m")
+region = Rect2(0, 0, 120, 222)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dcssf"]
+atlas = ExtResource("1_c5k7m")
+region = Rect2(120, 0, 120, 222)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_qysre"]
+atlas = ExtResource("1_c5k7m")
+region = Rect2(240, 0, 120, 222)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_t33kb"]
+atlas = ExtResource("1_c5k7m")
+region = Rect2(360, 0, 120, 222)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6i0ai"]
+atlas = ExtResource("1_c5k7m")
+region = Rect2(480, 0, 120, 222)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_dq1wf"]
+atlas = ExtResource("1_c5k7m")
+region = Rect2(600, 0, 120, 222)
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_77qbe"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_mmwxe")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_dcssf")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_qysre")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_t33kb")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_6i0ai")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_dq1wf")
+}],
+"loop": 1,
+"name": &"walk",
+"speed": 5.0
+}]
+
+[node name="Enemie" type="Area2D" unique_id=1333449535]
+script = ExtResource("1_mmwxe")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1088403035]
+z_index = 1
+position = Vector2(19, 56)
+shape = SubResource("CapsuleShape2D_h7djg")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=142435246]
+position = Vector2(15, 56.25)
+scale = Vector2(0.6416666, 0.46171173)
+sprite_frames = SubResource("SpriteFrames_77qbe")
+animation = &"walk"
+autoplay = "walk"
+frame_progress = 0.71038496
+flip_h = true

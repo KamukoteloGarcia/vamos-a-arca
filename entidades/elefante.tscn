@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://ba8h5lm874bjg"]
+
+[ext_resource type="Texture2D" uid="uid://bf6w57pj43fqi" path="res://assets/animals/7.png" id="1_bfyom"]
+[ext_resource type="Script" uid="uid://d28cxca6x2apb" path="res://scripts/elefante.gd" id="1_m38q5"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h7djg"]
+size = Vector2(87, 77)
+
+[node name="Elefante" type="Area2D" unique_id=2109701212]
+script = ExtResource("1_m38q5")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=75480229]
+position = Vector2(39.5, 40.5)
+shape = SubResource("RectangleShape2D_h7djg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1440743028]
+position = Vector2(40, 42)
+texture = ExtResource("1_bfyom")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://cti70xqgnbm67"]
+
+[ext_resource type="Texture2D" uid="uid://dy0ayrnr2ucq" path="res://assets/animals/4.png" id="1_37xr5"]
+[ext_resource type="Script" uid="uid://bk8nei4ptyswt" path="res://scripts/porco.gd" id="1_x10ex"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h7djg"]
+size = Vector2(85, 88)
+
+[node name="Porco" type="Area2D" unique_id=627921327]
+script = ExtResource("1_x10ex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1985974974]
+position = Vector2(32.5, 34)
+shape = SubResource("RectangleShape2D_h7djg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1394235690]
+position = Vector2(28, 39)
+texture = ExtResource("1_37xr5")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

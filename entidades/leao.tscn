@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://gmos7v0xgv4y"]
+
+[ext_resource type="Script" uid="uid://dvx5nw2c17a4j" path="res://scripts/leao.gd" id="1_sn3nj"]
+[ext_resource type="Texture2D" uid="uid://ba7vts4rfdbbu" path="res://assets/animals/6.png" id="2_hdd36"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h7djg"]
+size = Vector2(92, 89)
+
+[node name="Leao" type="Area2D" unique_id=1710473229]
+script = ExtResource("1_sn3nj")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1670966840]
+position = Vector2(36, 34.5)
+shape = SubResource("RectangleShape2D_h7djg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1966474280]
+position = Vector2(34, 33)
+texture = ExtResource("2_hdd36")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

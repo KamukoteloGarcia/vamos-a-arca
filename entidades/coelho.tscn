@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://b7xtv5jyfnm51"]
+
+[ext_resource type="Script" uid="uid://ceboq6tawvqdu" path="res://scripts/coelho.gd" id="1_qve07"]
+[ext_resource type="Texture2D" uid="uid://ddpe6rjvrycv1" path="res://assets/animals/14.png" id="2_2ls4e"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h7djg"]
+size = Vector2(74, 91)
+
+[node name="Coelho" type="Area2D" unique_id=793143185]
+script = ExtResource("1_qve07")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1398408331]
+position = Vector2(3, 2.5)
+shape = SubResource("RectangleShape2D_h7djg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1846476261]
+texture = ExtResource("2_2ls4e")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

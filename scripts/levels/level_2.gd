@@ -1,0 +1,725 @@
+extends Node2D
+# Arca de Noé - Godot 4.x. 3 fases: 3+3, 6+6 e 12+12 espécies. Tudo é desenhado em _draw().
+
+const PX := 30.0
+const GY := 430.0
+const CX := 480.0
+const NAMES := ["Vacas","Cavalos","Ovelhas","Cabras","Porcos","Galinhas","Leões","Elefantes","Zebras","Girafas","Tigres","Ursos","Cães","Gatos","Coelhos","Patos","Perus","Bois","Lobos","Rinocerontes","Hipopótamos","Macacos","Cangurus","Crocodilos","Gansos","Pombos","Papagaios","Tartarugas","Hamsters","Lamas","Camelos","Galos","Burros","Águias","Corujas","Flamingos","Pinguins","Pavões","Cobras","Lagartos","Cisnes","Sapos"]
+const PHASE_TIME := [40.0, 120.0, 240.0]
+const STAR_COLS := [Color("ffd23f"), Color("ff7b54"), Color("6bd6ff"), Color("9be564"), Color("ff8ad8")]
+# nenhum animal se repete entre fases
+var PHASES := [
+	{"dom": [0, 2, 4], "wild": [6, 7, 9]},
+	{"dom": [1, 3, 5, 12, 13, 15], "wild": [8, 10, 21, 33, 38, 36]},
+	{"dom": [14, 16, 17, 24, 25, 26, 27, 28, 29, 30, 31, 32], "wild": [11, 18, 19, 20, 22, 23, 34, 35, 37, 39, 40, 41]}]
+
+var tex: Array[Texture2D] = []
+var phase := 0
+var ncols := 6
+var nrows := 1
+var PW := 150.0
+var total := 6
+var slot_sp: Array = []
+var slot_col: Array = []
+var slot_row: Array = []
+var q: Array = []
+var cur := -1
+var done: Array = []
+var shake: Array = []
+var pop: Array = []
+var parts: Array = []
+var score := 0
+var msg := ""
+var mt := 0.0
+var t := 0.0
+var pos := Vector2(CX, GY)
+var vy := 0.0
+var carry := -1
+var font: Font = ThemeDB.fallback_font
+var noe := {}
+var face := "front"
+var ark_xf := Transform2D.IDENTITY
+var hull_top := PackedVector2Array()
+var hull_bot := PackedVector2Array()
+var hull := PackedVector2Array()
+var drops: Array = []
+var splashes: Array = []
+var flash := 0.0
+var bolt := PackedVector2Array()
+var state := "menu"
+var pause_btn: Button
+var pause_ui: Control
+var menu_ui: Control
+var win_ui: Control
+var lose_ui: Control
+var time_left := 60.0
+var win_timer := -1.0
+var fw_timer := 0.0
+var touch_layer: CanvasLayer
+
+func _ready() -> void:
+	_add_action("move_left", [KEY_LEFT, KEY_A])
+	_add_action("move_right", [KEY_RIGHT, KEY_D])
+	_add_action("jump", [KEY_SPACE, KEY_UP, KEY_W])
+	_add_action("interact", [KEY_E])
+	_add_action("pause", [KEY_ESCAPE, KEY_P])
+	for i in 42:
+		tex.append(load("res://assets/animals/%d.png" % i))
+	for n in ["front", "left", "right", "back"]:
+		noe[n] = load("res://assets/noe/%s.png" % n)
+	for i in 25:
+		var tt := i / 24.0
+		var k := absf(2.0 * tt - 1.0)
+		var x := lerpf(6.0, 954.0, tt)
+		hull_top.append(Vector2(x, 118.0 - 40.0 * pow(k, 3.0)))
+		hull_bot.append(Vector2(x, 492.0 - 45.0 * pow(k, 3.0)))
+	hull = hull_top.duplicate()
+	var rb := hull_bot.duplicate()
+	rb.reverse()
+	hull.append_array(rb)
+	for i in 260:
+		drops.append(Vector3(randf() * 1100.0, randf() * 540.0, randf_range(520.0, 800.0)))
+	_make_touch_buttons()
+	_make_ui()
+	setup_phase(0)
+	set_state("menu")
+
+func _add_action(n: String, keys: Array) -> void:
+	if not InputMap.has_action(n):
+		InputMap.add_action(n)
+	for k in keys:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		InputMap.action_add_event(n, e)
+
+func _make_touch_buttons() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	touch_layer = layer
+	var defs := [["left","move_left",Vector2(14,452)],["right","move_right",Vector2(98,452)],["jump","jump",Vector2(782,452)],["interact","interact",Vector2(866,452)]]
+	for d in defs:
+		var b := TouchScreenButton.new()
+		b.texture_normal = load("res://assets/ui/%s.png" % d[0])
+		b.action = d[1]
+		b.position = d[2]
+		b.scale = Vector2(0.8, 0.8)
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		b.visible = true
+		layer.add_child(b)
+
+# ---------- interface: menu principal e menu de pausa ----------
+func _style(c: Color, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = c
+	sb.border_color = border
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	return sb
+
+func _btn(text: String, cb: Callable, w := 360.0, fs := 22) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(w, 52)
+	b.add_theme_font_size_override("font_size", fs)
+	b.add_theme_stylebox_override("normal", _style(Color("8a5a2a"), Color("3a2210")))
+	b.add_theme_stylebox_override("hover", _style(Color("c8782a"), Color("3a2210")))
+	b.add_theme_stylebox_override("pressed", _style(Color("6b3f1a"), Color("3a2210")))
+	b.add_theme_stylebox_override("focus", _style(Color("c8782a"), Color("ffd23f")))
+	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(cn, Color("fff3d6"))
+	b.pressed.connect(cb)
+	return b
+
+func _label(text: String, fs: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+func _panel(title: String, sub: String, buttons: Array, dim_a := 0.6, tfs := 40) -> Control:
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0.02, 0.1, dim_a)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(cc)
+	var box := PanelContainer.new()
+	var sb := _style(Color("5b3418"), Color("2a180a"))
+	sb.content_margin_left = 36
+	sb.content_margin_right = 36
+	sb.content_margin_top = 26
+	sb.content_margin_bottom = 30
+	box.add_theme_stylebox_override("panel", sb)
+	cc.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	box.add_child(v)
+	v.add_child(_label(title, tfs, Color("ffd23f")))
+	if sub != "":
+		v.add_child(_label(sub, 16, Color("fff3d6")))
+	for b in buttons:
+		v.add_child(b)
+	return root
+
+func _make_ui() -> void:
+	var ui := CanvasLayer.new()
+	ui.layer = 10
+	add_child(ui)
+	menu_ui = _panel("Arca de Noé", "Organize os animais por espécie", [_btn("Jogar", _on_play)] + ([] if OS.has_feature("web") else [_btn("Sair", _on_quit)]))
+	pause_ui = _panel("Jogo pausado", "", [_btn("Continuar", _on_continue), _btn("Novo jogo", _on_new), _btn("Voltar ao menu principal", _on_menu)])
+	pause_btn = _btn("II", func(): set_state("paused"), 56.0, 24)
+	pause_btn.custom_minimum_size = Vector2(56, 38)
+	pause_btn.position = Vector2(892, 12)
+	win_ui = _panel("Parabéns!", "Você completou as 3 fases e colocou todos os animais na arca!", [_btn("Jogar de novo", _on_new), _btn("Voltar ao menu principal", _on_menu)], 0.35, 60)
+	lose_ui = _panel("Tempo esgotado!", "Não deu tempo de organizar todos os animais.", [_btn("Tentar de novo", _on_retry), _btn("Voltar ao menu principal", _on_menu)], 0.5, 48)
+	ui.add_child(menu_ui)
+	ui.add_child(pause_ui)
+	ui.add_child(win_ui)
+	ui.add_child(lose_ui)
+	ui.add_child(pause_btn)
+
+func set_state(s: String) -> void:
+	state = s
+	pause_btn.visible = s == "play"
+	win_ui.visible = s == "win"
+	lose_ui.visible = s == "lose"
+	pause_ui.visible = s == "paused"
+	menu_ui.visible = s == "menu"
+	touch_layer.visible = s == "play"
+
+func _on_play() -> void:
+	setup_phase(0)
+	set_state("play")
+
+func _on_continue() -> void:
+	set_state("play")
+
+func _on_new() -> void:
+	setup_phase(0)
+	set_state("play")
+
+func _on_retry() -> void:
+	setup_phase(phase)
+	set_state("play")
+
+func fmt(sec: float) -> String:
+	var n := int(ceil(sec))
+	return "%d:%02d" % [n / 60, n % 60]
+
+func _on_menu() -> void:
+	set_state("menu")
+
+func _on_quit() -> void:
+	get_tree().quit()
+
+func setup_phase(p: int) -> void:
+	phase = p
+	var dom: Array = PHASES[p]["dom"]
+	var wild: Array = PHASES[p]["wild"]
+	nrows = 2 if p == 2 else 1
+	var cols_side := dom.size() / nrows
+	ncols = cols_side * 2
+	PW = 900.0 / ncols
+	slot_sp = []
+	slot_col = []
+	slot_row = []
+	for side in 2:
+		var lst: Array = dom if side == 0 else wild
+		for j in lst.size():
+			slot_sp.append(lst[j])
+			slot_col.append(side * cols_side + j % cols_side)
+			slot_row.append((nrows - 1) - j / cols_side)
+	total = slot_sp.size()
+	q = slot_sp.duplicate()
+	q.shuffle()
+	cur = q.pop_front()
+	done = []
+	shake = []
+	pop = []
+	for i in total:
+		done.append(false)
+		shake.append(0.0)
+		pop.append(0.0)
+	parts.clear()
+	score = 0
+	time_left = PHASE_TIME[p]
+	win_timer = -1.0
+	carry = -1
+	pos = Vector2(CX, GY)
+	msg = "Fase %d/3: %d domésticos e %d selvagens. Tempo: %s!" % [p + 1, dom.size(), wild.size(), fmt(time_left)]
+	if p == 2:
+		msg = "Fase 3/3: 12+12 animais. Salte para a fila de cima! Tempo: %s" % fmt(time_left)
+	mt = 5.0
+
+func burst(c: Vector2, n: int) -> void:
+	for i in n:
+		var a := randf() * TAU
+		var sp := randf_range(80.0, 260.0)
+		parts.append({"p": c, "v": Vector2(cos(a), sin(a) - 0.6) * sp, "l": 1.0, "c": STAR_COLS[randi() % 5], "s": randf_range(4.0, 8.0), "g": 500.0})
+
+# ---------- geometria das baias ----------
+func pen_box(row: int) -> Vector2:  # (y, altura)
+	if nrows == 1:
+		return Vector2(190, 140)
+	return Vector2(174, 60) if row == 0 else Vector2(262, 60)
+
+func plate_geo(row: int) -> Vector2:  # (y, altura)
+	if nrows == 1:
+		return Vector2(335, 30)
+	return Vector2(236, 16) if row == 0 else Vector2(324, 16)
+
+func slot_under() -> int:
+	if pos.x < PX or pos.x > PX + ncols * PW:
+		return -1
+	var col := int((pos.x - PX) / PW)
+	var row := (nrows - 1) if (nrows == 1 or pos.y >= GY - 45.0) else 0
+	for s in total:
+		if slot_col[s] == col and slot_row[s] == row:
+			return s
+	return -1
+
+func slot_center(s: int) -> Vector2:
+	var b := pen_box(slot_row[s])
+	return Vector2(PX + slot_col[s] * PW + PW / 2.0, b.x + b.y / 2.0)
+
+func firework(c: Vector2) -> void:
+	var col: Color = STAR_COLS[randi() % 5]
+	for i in 32:
+		var a := i / 32.0 * TAU
+		var sp := randf_range(90.0, 190.0)
+		parts.append({"p": c, "v": Vector2(cos(a), sin(a)) * sp, "l": 1.6, "c": col, "s": randf_range(3.0, 5.5), "g": 110.0})
+
+func act() -> void:
+	if score == total:
+		if phase < 2:
+			setup_phase(phase + 1)
+		return
+	if carry == -1:
+		if cur != -1 and absf(pos.x - CX) < 55.0 and pos.y >= GY:
+			carry = cur
+			cur = -1
+		return
+	var s := slot_under()
+	if s == -1:
+		return
+	if slot_sp[s] == carry:
+		done[s] = true
+		pop[s] = 0.7
+		score += 1
+		carry = -1
+		cur = q.pop_front() if not q.is_empty() else -1
+		burst(slot_center(s), 16)
+		if score == total:
+			if phase == 2:
+				win_timer = 1.6
+			msg = "Parabéns! Completou as 3 fases!" if phase == 2 else "Fase %d completa em %s! Prima E para a próxima." % [phase + 1, fmt(PHASE_TIME[phase] - time_left)]
+		else:
+			msg = "Certo! %s a bordo!" % NAMES[slot_sp[s]]
+	else:
+		shake[s] = 0.35
+		cur = carry
+		carry = -1
+		msg = "Ops! Essa baia é de %s. Tente outra vez." % NAMES[slot_sp[s]]
+	mt = 3.0
+
+func _process(delta: float) -> void:
+	t += delta
+	if Input.is_action_just_pressed("pause") and (state == "play" or state == "paused"):
+		set_state("play" if state == "paused" else "paused")
+	var playing := state == "play"
+	var mv := Input.get_axis("move_left", "move_right") if playing else 0.0
+	pos.x = clampf(pos.x + mv * 204.0 * delta, 20.0, 940.0)
+	if playing and Input.is_action_just_pressed("jump") and pos.y >= GY:
+		vy = -660.0
+	if playing:
+		vy += 2160.0 * delta
+		pos.y += vy * delta
+	if pos.y >= GY:
+		pos.y = GY
+		vy = 0.0
+	if playing and Input.is_action_just_pressed("interact"):
+		act()
+	if mv < 0.0:
+		face = "left"
+	elif mv > 0.0:
+		face = "right"
+	elif playing and pos.y >= GY:
+		face = "back" if carry != -1 else "front"
+	for i in total:
+		shake[i] = maxf(0.0, shake[i] - delta)
+		pop[i] = maxf(0.0, pop[i] - delta)
+	if score == total and phase == 2 and win_timer != -1.0 and randf() < 0.5:
+		parts.append({"p": Vector2(randf() * 960.0, 40.0), "v": Vector2(randf_range(-40, 40), randf_range(40, 120)), "l": 2.5, "c": STAR_COLS[randi() % 5], "s": 5.0, "g": 60.0})
+	for k in range(parts.size() - 1, -1, -1):
+		var p: Dictionary = parts[k]
+		p["v"].y += p["g"] * delta
+		p["p"] += p["v"] * delta
+		p["l"] -= delta * 1.1
+		if p["l"] <= 0.0:
+			parts.remove_at(k)
+	for k in drops.size():
+		var d: Vector3 = drops[k]
+		d.y += d.z * delta
+		d.x -= 110.0 * delta
+		if d.y > 540.0 or (d.y > 475.0 and randf() < 0.02):
+			if d.y > 475.0 and d.x > 0.0 and d.x < 960.0 and randf() < 0.5:
+				splashes.append({"p": Vector2(d.x, clampf(d.y, 480.0, 530.0)), "l": 0.4})
+			d = Vector3(randf() * 1100.0, -randf() * 60.0, randf_range(520.0, 800.0))
+		drops[k] = d
+	for k in range(splashes.size() - 1, -1, -1):
+		splashes[k]["l"] -= delta
+		if splashes[k]["l"] <= 0.0:
+			splashes.remove_at(k)
+	flash = maxf(0.0, flash - delta)
+	if flash <= 0.0 and randf() < 0.003:
+		flash = 0.3
+		bolt = PackedVector2Array()
+		var bx := randf_range(80.0, 880.0)
+		var by := 60.0
+		while by < 300.0:
+			bolt.append(Vector2(bx, by))
+			bx += randf_range(-25.0, 25.0)
+			by += randf_range(25.0, 45.0)
+	if playing:
+		mt -= delta
+	if playing and score < total:
+		time_left -= delta
+		if time_left <= 0.0:
+			time_left = 0.0
+			carry = -1
+			set_state("lose")
+	if playing and win_timer > 0.0:
+		win_timer -= delta
+		if win_timer <= 0.0:
+			set_state("win")
+			fw_timer = 0.0
+	if state == "win":
+		face = "front"
+		pos.x = CX
+		pos.y = GY - absf(sin(t * 4.0)) * 34.0
+		fw_timer -= delta
+		if fw_timer <= 0.0:
+			fw_timer = randf_range(0.2, 0.5)
+			firework(Vector2(randf_range(100.0, 860.0), randf_range(70.0, 250.0)))
+	queue_redraw()
+
+# ---------- helpers de desenho ----------
+func txt(s: String, cx: float, y: float, size: int, col := Color.WHITE) -> void:
+	draw_string(font, Vector2(cx - 300.0, y), s, HORIZONTAL_ALIGNMENT_CENTER, 600.0, size, col)
+
+func plate(s: String, px: float, py: float, w: float, col: Color, h := 30.0, fs := 16) -> void:
+	draw_rect(Rect2(px, py, w, h), col)
+	draw_rect(Rect2(px, py, w, h), Color(0, 0, 0, 0.3), false)
+	txt(s, px + w / 2.0, py + h * 0.7, fs)
+
+func wave(y0: float, amp: float, fq: float, sp: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for x in range(0, 961, 20):
+		pts.append(Vector2(x, y0 + sin(x * fq + t * sp) * amp))
+	draw_polyline(pts, Color(1, 1, 1, 0.45), 3.0)
+	pts.append(Vector2(960, 540))
+	pts.append(Vector2(0, 540))
+	draw_colored_polygon(pts, col)
+
+# animação própria de cada espécie; devolve a transformação local (origem = pés)
+func anim_xf(i: int, o: Vector2, ph: float, flip: float, pp: float) -> Transform2D:
+	var a := t + ph
+	var dx := 0.0
+	var dy := 0.0
+	var rot := 0.0
+	var sx := 1.0
+	var sy := 1.0
+	match i:
+		0, 1, 2:
+			sy = 1.0 + sin(a * 2.0) * 0.03
+			sx = 1.0 - sin(a * 2.0) * 0.02
+		3:
+			var h := maxf(0.0, sin(a * 3.0))
+			dy = -h * 10.0
+			sy = 1.0 + h * 0.06
+		4:
+			rot = sin(a * 6.0) * 0.08
+		5:
+			rot = maxf(0.0, sin(a * 5.0)) * 0.25
+		6:
+			sy = 1.0 + sin(a * 1.5) * 0.04
+			rot = sin(a * 0.7) * 0.03
+		7:
+			rot = sin(a * 1.2) * 0.05
+			dx = sin(a * 1.2) * 1.5
+		8:
+			dy = -maxf(0.0, sin(a * 2.5)) * 4.0
+			rot = sin(a * 2.5) * 0.02
+		9:
+			rot = sin(a * 1.3) * 0.06
+		10:
+			dx = sin(a * 1.8) * 6.0
+			flip *= 1.0 if cos(a * 1.8) >= 0.0 else -1.0
+		11:
+			rot = sin(a * 2.0) * 0.05
+			sy = 1.0 + sin(a * 2.0 + 1.0) * 0.03
+		12:
+			rot = sin(a * 7.0) * 0.05
+			dy = -maxf(0.0, sin(a * 3.5)) * 4.0
+		13:
+			sy = 1.0 + sin(a * 1.6) * 0.05
+			rot = sin(a * 0.8) * 0.04
+		14:
+			var h2 := maxf(0.0, sin(a * 4.0))
+			dy = -h2 * 9.0
+			sy = 1.0 + h2 * 0.08
+		15:
+			rot = sin(a * 4.0) * 0.10
+		16:
+			rot = maxf(0.0, sin(a * 4.0)) * 0.2
+		17:
+			sy = 1.0 + sin(a * 1.8) * 0.03
+			dx = sin(a * 0.9) * 1.5
+		18:
+			dx = sin(a * 1.2) * 5.0
+			flip *= 1.0 if cos(a * 1.2) >= 0.0 else -1.0
+		19:
+			rot = sin(a * 1.4) * 0.04
+			dx = sin(a * 1.4) * 1.5
+		20:
+			sy = 1.0 + sin(a * 1.2) * 0.05
+			sx = 1.0 - sin(a * 1.2) * 0.03
+		21:
+			dy = -maxf(0.0, sin(a * 3.0)) * 12.0
+			rot = sin(a * 3.0) * 0.08
+		22:
+			var h3 := maxf(0.0, sin(a * 2.0))
+			dy = -h3 * 16.0
+			sy = 1.0 + h3 * 0.05
+		23:
+			dx = sin(a * 1.5) * 3.0
+			rot = sin(a * 3.0) * 0.02
+		24:
+			rot = sin(a * 4.0) * 0.10
+		25:
+			dy = -maxf(0.0, sin(a * 5.0)) * 6.0
+		26:
+			rot = sin(a * 3.0) * 0.10
+			dy = -absf(sin(a * 3.0)) * 3.0
+		27:
+			dx = sin(a * 0.8) * 4.0
+			sy = 1.0 + sin(a * 2.0) * 0.03
+		28:
+			rot = sin(a * 10.0) * 0.05
+			dy = -maxf(0.0, sin(a * 4.0)) * 5.0
+		29:
+			rot = sin(a * 1.3) * 0.04
+			sy = 1.0 + sin(a * 1.6) * 0.03
+		30:
+			rot = sin(a * 1.2) * 0.05
+			dx = sin(a * 1.2) * 2.0
+		31:
+			rot = maxf(0.0, sin(a * 4.0)) * 0.22
+		32:
+			rot = sin(a * 2.0) * 0.06
+			dy = -maxf(0.0, sin(a * 3.0)) * 4.0
+		33:
+			dy = -maxf(0.0, sin(a * 2.0)) * 8.0
+			sx = 1.0 + maxf(0.0, sin(a * 2.0)) * 0.08
+		34:
+			rot = sin(a * 1.5) * 0.08
+		35:
+			rot = sin(a * 1.6) * 0.05
+			dy = sin(a * 1.6) * 1.5
+		36:
+			rot = sin(a * 5.0) * 0.12
+		37:
+			sx = 1.0 + sin(a * 2.0) * 0.05
+			sy = 1.0 + sin(a * 2.0) * 0.03
+		38:
+			dx = sin(a * 2.0) * 4.0
+			sx = 1.0 + sin(a * 4.0) * 0.04
+		39:
+			dx = sin(a * 3.0) * 2.0
+			rot = sin(a * 3.0) * 0.03
+		40:
+			rot = sin(a * 1.2) * 0.05
+			dy = sin(a) * 1.5
+		41:
+			var h4 := maxf(0.0, sin(a * 2.5))
+			dy = -h4 * 14.0
+			sy = 1.0 + h4 * 0.08
+	if pp > 0.0:
+		dy -= sin(pp * PI) * 22.0
+		sy += sin(pp * PI) * 0.15
+	if nrows == 2:
+		dx *= 0.6
+		dy *= 0.6
+	rot *= flip
+	var c := cos(rot)
+	var s := sin(rot)
+	return Transform2D(Vector2(c * sx * flip, s * sx * flip), Vector2(-s * sy, c * sy), o + Vector2(dx, dy))
+
+func draw_animal(i: int, xf: Transform2D, sc: float) -> void:
+	var ts := tex[i].get_size() * sc
+	draw_set_transform_matrix(ark_xf * xf)
+	draw_texture_rect(tex[i], Rect2(-ts.x / 2.0, -ts.y, ts.x, ts.y), false)
+	draw_set_transform_matrix(ark_xf)
+
+func star(p: Vector2, s: float, col: Color) -> void:
+	var r := s * 0.35
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(r, -r), p + Vector2(s, 0), p + Vector2(r, r), p + Vector2(0, s), p + Vector2(-r, r), p + Vector2(-s, 0), p + Vector2(-r, -r)]), col)
+
+func _draw() -> void:
+	# céu noturno
+	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(960, 0), Vector2(960, 470), Vector2(0, 470)]), PackedColorArray([Color("070b1f"), Color("070b1f"), Color("22305f"), Color("22305f")]))
+	for k in 45:
+		var sa := 0.45 + 0.45 * sin(t * 2.0 + k)
+		draw_circle(Vector2(fposmod(k * 97.3, 960.0), fposmod(k * 53.7, 280.0) + 8.0), 1.4, Color(1, 1, 0.9, sa))
+	draw_circle(Vector2(840, 120), 30.0, Color("f4f1d0"))
+	draw_circle(Vector2(852, 112), 27.0, Color("0c1230"))
+	for k in 4:
+		var cx := fposmod(t * (8.0 + k * 3.0) + k * 260.0, 1200.0) - 120.0
+		var cy := 55.0 + k * 45.0
+		for o in [Vector2(-30, 6), Vector2(0, -6), Vector2(30, 6), Vector2(0, 10)]:
+			draw_circle(Vector2(cx, cy) + o, 26.0, Color(0.14, 0.17, 0.28, 0.95))
+	if flash > 0.0:
+		draw_rect(Rect2(0, 0, 960, 470), Color(0.75, 0.8, 1.0, flash * 1.5))
+		if bolt.size() > 1:
+			draw_polyline(bolt, Color(1, 1, 0.85), 3.0)
+	wave(452.0, 5.0, 0.02, 1.5, Color("16406b"))
+	# ---- arca (balança nas ondas) ----
+	var bob := sin(t * 1.3) * 3.0
+	ark_xf = Transform2D(sin(t * 0.9) * 0.008, Vector2(480, 300 + bob)) * Transform2D(0.0, Vector2(-480, -300))
+	draw_set_transform_matrix(ark_xf)
+	var roof := PackedVector2Array([Vector2(290, 124), Vector2(345, 62), Vector2(615, 62), Vector2(670, 124)])
+	draw_colored_polygon(roof, Color("8b5a2b"))
+	for ry in [78, 94, 110]:
+		draw_line(Vector2(300 + (110 - ry) * 0.5, ry), Vector2(660 - (110 - ry) * 0.5, ry), Color("5b3418"), 2.0)
+	draw_polyline(roof, Color("2a180a"), 4.0)
+	draw_rect(Rect2(455, 84, 50, 26), Color("2a180a"))
+	draw_rect(Rect2(459, 88, 42, 18), Color("f3c266"))
+	draw_colored_polygon(hull, Color("7a4a24"))
+	var outline := hull.duplicate()
+	outline.append(hull[0])
+	draw_polyline(outline, Color("2a180a"), 5.0)
+	draw_rect(Rect2(15, 130, 930, 302), Color("3a2210"))
+	for vx in range(45, 945, 40):
+		draw_line(Vector2(vx, 130), Vector2(vx, 432), Color("2f1b0d"), 2.0)
+	draw_rect(Rect2(15, 432, 930, 30), Color("5b3418"))
+	for sx2 in range(60, 945, 60):
+		draw_line(Vector2(sx2, 432), Vector2(sx2, 462), Color("3a2210"), 2.0)
+	for kk in range(1, 5):
+		var pl := PackedVector2Array()
+		for i in range(6, 19):
+			pl.append(hull_bot[i] + Vector2(0, -kk * 11.0))
+		draw_polyline(pl, Color("5b3418"), 2.0)
+	draw_polyline(hull_top, Color("b07a3f"), 5.0)
+	draw_colored_polygon(hull, Color(0, 0.03, 0.15, 0.32))
+	draw_colored_polygon(roof, Color(0, 0.03, 0.15, 0.3))
+	draw_circle(Vector2(480, 97), 45.0, Color(1, 0.8, 0.4, 0.12))
+	# estrutura das baias
+	var half := ncols / 2.0 * PW
+	for row in nrows:
+		var by := pen_box(row).x
+		var bh := pen_box(row).y + (0.0 if nrows == 2 else 2.0)
+		draw_rect(Rect2(PX - 4, by - 8, ncols * PW + 8, 8), Color("7a4a24"))
+		for i in ncols + 1:
+			draw_rect(Rect2(PX + i * PW - 2, by - 8, 4, bh + 8), Color("7a4a24"))
+	draw_rect(Rect2(PX + half - 5, 130, 10, 302), Color("7a4a24"))
+	plate("Domésticos", PX + half / 2.0 - 112.5, 138, 225, Color("2e9c3c"))
+	plate("Selvagens", PX + half + half / 2.0 - 112.5, 138, 225, Color("e08a10"))
+	var under := slot_under() if carry != -1 else -1
+	var sc := 0.36 if nrows == 2 else (0.5 if PW <= 75.0 else 0.8)
+	var offa := 14.0 if nrows == 2 else 24.0
+	var offb := 8.0 if nrows == 2 else 12.0
+	for s in total:
+		var sp: int = slot_sp[s]
+		var box := pen_box(slot_row[s])
+		var pg := plate_geo(slot_row[s])
+		var ox := sin(shake[s] * 60.0) * 5.0 if shake[s] > 0.0 else 0.0
+		var px: float = PX + float(slot_col[s]) * PW + ox
+		var bot := box.x + box.y
+		draw_rect(Rect2(px + 3, box.x, PW - 6, box.y), Color("a33333") if shake[s] > 0.0 else Color("4a2f17"))
+		var hh := 12.0 if nrows == 1 else 8.0
+		draw_rect(Rect2(px + 3, bot - hh, PW - 6, hh), Color("d9a441"))
+		for j in int((PW - 16.0) / 8.0):
+			draw_line(Vector2(px + 8 + j * 8, bot - hh + 2), Vector2(px + 11 + j * 8, bot - hh - 5), Color("f0c65a"), 2.0)
+		if s == under:
+			draw_rect(Rect2(px + 3, box.x, PW - 6, box.y), Color(1, 0.9, 0.3, 0.25))
+			draw_rect(Rect2(px + 3, box.x, PW - 6, box.y), Color("ffd23f"), false, 2.0)
+		if done[s]:
+			var pp: float = pop[s] / 0.7
+			draw_animal(sp, anim_xf(sp, Vector2(px + PW * 0.32, bot - offa), 0.0, 1.0, pp), sc)
+			draw_animal(sp, anim_xf(sp, Vector2(px + PW * 0.70, bot - offb), 1.7, -1.0, pp), sc)
+		else:
+			txt("?", px + PW / 2.0, box.x + box.y * 0.6, 32 if nrows == 1 else 20, Color(1, 1, 1, 0.25))
+		plate(NAMES[sp], px + 3, pg.x, PW - 6, Color("8a5a2a"), pg.y, 16 if nrows == 1 else 10)
+	# lanterna central
+	draw_line(Vector2(480, 130), Vector2(480, 142), Color("2a180a"), 2.0)
+	for r in [110.0, 75.0, 45.0]:
+		draw_circle(Vector2(480, 150), r, Color(1, 0.75, 0.3, 0.06))
+	draw_rect(Rect2(473, 140, 14, 18), Color("ffcf5a"))
+	# caixa com o próximo animal
+	draw_rect(Rect2(CX - 30, GY - 30, 60, 30), Color("c8782a"))
+	draw_rect(Rect2(CX - 30, GY - 30, 60, 30), Color("5b3418"), false, 3.0)
+	if cur != -1:
+		var hop := absf(sin(t * 3.0))
+		var sq := 1.0 - (1.0 - hop) * 0.08
+		var lx := Transform2D(Vector2(1.0 / sq, 0), Vector2(0, sq), Vector2(CX, GY - 30 - hop * 14.0))
+		draw_animal(cur, lx, 0.7)
+		if carry == -1 and absf(pos.x - CX) < 55.0:
+			draw_rect(Rect2(CX - 14, GY - 122, 28, 24), Color("ffd23f"))
+			txt("E", CX, GY - 104, 18, Color("3a2210"))
+	# Noé
+	var moving := state == "play" and Input.get_axis("move_left", "move_right") != 0.0 and pos.y >= GY
+	var nb := absf(sin(t * 11.0)) * 3.0 if moving else 0.0
+	draw_circle(pos + Vector2(0, -40), 70.0, Color(1, 0.85, 0.5, 0.10))
+	var nt: Texture2D = noe[face]
+	var ns := nt.get_size()
+	draw_texture(nt, Vector2(pos.x - ns.x / 2.0, pos.y - ns.y - nb))
+	if carry != -1:
+		var sw := sin(t * 10.0) * 0.15 if moving else sin(t * 2.0) * 0.05
+		var c := cos(sw)
+		var s2 := sin(sw)
+		draw_animal(carry, Transform2D(Vector2(c, s2), Vector2(-s2, c), Vector2(pos.x, pos.y - ns.y - nb + 4.0)), 0.55)
+	for p in parts:
+		var a: float = clampf(p["l"], 0.0, 1.0)
+		var col: Color = p["c"]
+		col.a = a
+		star(p["p"], p["s"] * (0.5 + a * 0.5), col)
+	# ---- fora da arca ----
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	wave(478.0, 7.0, 0.03, -2.0, Color("0e2f57"))
+	# chuva (só por fora: a arca fica à frente da chuva)
+	var hs: PackedVector2Array = ark_xf * hull
+	var rs: PackedVector2Array = ark_xf * roof
+	for d in drops:
+		var dv: Vector3 = d
+		if Geometry2D.is_point_in_polygon(Vector2(dv.x, dv.y), hs) or Geometry2D.is_point_in_polygon(Vector2(dv.x, dv.y), rs):
+			continue
+		draw_line(Vector2(dv.x, dv.y), Vector2(dv.x + 2.2, dv.y - 13.0), Color(0.7, 0.8, 1.0, 0.5), 1.5)
+	for sp2 in splashes:
+		var sl: float = sp2["l"]
+		if Geometry2D.is_point_in_polygon(sp2["p"], hs):
+			continue
+		draw_arc(sp2["p"], 2.0 + (0.4 - sl) * 25.0, PI, TAU, 8, Color(0.8, 0.9, 1.0, sl * 2.0), 1.5)
+	if flash > 0.0:
+		draw_rect(Rect2(0, 0, 960, 540), Color(1, 1, 1, flash * 0.3))
+	# HUD
+	if state != "menu":
+		draw_rect(Rect2(12, 10, 250, 60), Color("6b3f1a"))
+		draw_string(font, Vector2(24, 38), "Arca de Noé", HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
+		draw_string(font, Vector2(24, 58), "Organize os animais por espécie", HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+		var low := time_left < 10.0 and score < total
+		draw_rect(Rect2(396, 14, 134, 36), Color("7a1f1f") if low else Color("0d3552"))
+		draw_string(font, Vector2(408, 39), "Tempo " + fmt(time_left), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("ff8a8a") if (low and fmod(t, 1.0) < 0.5) else Color.WHITE)
+		draw_rect(Rect2(540, 14, 342, 36), Color("0d3552"))
+		draw_string(font, Vector2(552, 38), "Fase %d/3  ★ Espécies: %d/%d" % [phase + 1, score, total], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ffd23f"))
+		if state != "win" and (mt > 0.0 or score == total):
+			draw_rect(Rect2(184, 490, 592, 38), Color(0.05, 0.2, 0.32, 0.87))
+			txt(msg, 480, 514, 14)

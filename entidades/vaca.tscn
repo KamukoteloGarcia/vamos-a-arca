@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://p3y4ootn5vx0"]
+
+[ext_resource type="Script" uid="uid://dlkq6sb0xys5c" path="res://scripts/vaca.gd" id="1_341pc"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h7djg"]
+size = Vector2(86, 76)
+
+[sub_resource type="CompressedTexture2D" id="CompressedTexture2D_b7ryr"]
+load_path = "res://.godot/imported/0.png-aac243df9f4e49e04332e94d8ef445d7.ctex"
+
+[node name="Vaca" type="Area2D" unique_id=1071457090]
+script = ExtResource("1_341pc")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1161464835]
+position = Vector2(47, 38)
+shape = SubResource("RectangleShape2D_h7djg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=204429920]
+position = Vector2(48, 41)
+texture = SubResource("CompressedTexture2D_b7ryr")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

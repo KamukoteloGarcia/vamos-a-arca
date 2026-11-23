@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://dsogtb8q243hf"]
+
+[ext_resource type="Script" uid="uid://kngs3pb11ed7" path="res://scripts/cabrito.gd" id="1_hsn1y"]
+[ext_resource type="Texture2D" uid="uid://8gi5xeqhe800" path="res://assets/animals/3.png" id="1_r7owm"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h7djg"]
+size = Vector2(75, 88)
+
+[node name="Cabrito" type="Area2D" unique_id=1210075945]
+script = ExtResource("1_hsn1y")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=386891256]
+position = Vector2(41, 37)
+shape = SubResource("RectangleShape2D_h7djg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=832531222]
+position = Vector2(40, 38)
+texture = ExtResource("1_r7owm")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

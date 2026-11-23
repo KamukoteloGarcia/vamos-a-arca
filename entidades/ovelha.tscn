@@ -1,0 +1,31 @@
+[gd_scene format=3 uid="uid://dsbw5u84q8qg1"]
+
+[ext_resource type="Texture2D" uid="uid://gi6nni3ll5yo" path="res://assets/animals/2.png" id="1_8rd6c"]
+
+[sub_resource type="GDScript" id="GDScript_8rd6c"]
+script/source = "extends Area2D
+
+
+
+func _on_body_entered(body: Node2D) -> void:
+	if \"Player\" in body.name:
+		#Game.animals += 1
+		#print(\"Animais\", Game.animals, \"/\", Game.total)
+		queue_free() #apagar da tela.
+"
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h7djg"]
+size = Vector2(86, 76)
+
+[node name="Ovelha" type="Area2D" unique_id=1156650929]
+script = SubResource("GDScript_8rd6c")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=795062597]
+position = Vector2(33, 28)
+shape = SubResource("RectangleShape2D_h7djg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=527156502]
+position = Vector2(35, 28)
+texture = ExtResource("1_8rd6c")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

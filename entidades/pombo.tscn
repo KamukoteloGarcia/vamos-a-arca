@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://b02bx1ogo7kp0"]
+
+[ext_resource type="Script" uid="uid://bop3v40p1t8pk" path="res://scripts/pombo.gd" id="1_8m207"]
+[ext_resource type="Texture2D" uid="uid://c7gt1yumrajer" path="res://assets/animals/25.png" id="1_ol6yv"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_h7djg"]
+size = Vector2(93, 95)
+
+[node name="Pombo" type="Area2D" unique_id=1321616079]
+script = ExtResource("1_8m207")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=623204074]
+position = Vector2(4.5, 1.5)
+shape = SubResource("RectangleShape2D_h7djg")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=435286403]
+texture = ExtResource("1_ol6yv")
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]
