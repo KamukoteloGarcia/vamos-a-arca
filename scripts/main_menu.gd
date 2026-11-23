@@ -8,6 +8,7 @@ var help_ui: Control
 var col: VBoxContainer
 
 func _ready() -> void:
+	Game.music("menu")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(Scenery.new())
 	# véu escuro à esquerda para o texto se ler bem
@@ -70,7 +71,7 @@ func _ready() -> void:
 	add_child(ver)
 
 	help_ui = UiKit.modal("Como jogar",
-		"NÍVEL 1 – A Floresta\nAnda com ← → (ou A/D) e salta com ESPAÇO. Toca nos animais para os resgatar, salta os obstáculos e foge de quem zomba. Leva 10 animais até à Arca antes do dilúvio!\n\nNÍVEL 2 – Dentro da Arca\nPega no animal da caixa com E, leva-o à baia certa e larga-o com E. Acaba as 3 fases antes do tempo acabar!\n\nNo telemóvel usa os botões no ecrã.",
+		"NÍVEL 1 – A Floresta\nAnda com ← → (ou A/D) e salta com ESPAÇO. Toca nos animais para os resgatar, salta os obstáculos e foge de quem zomba. Resgata 15 animais e leva-os até à Arca antes do dilúvio! A meio há uma bandeira: se caíres, voltas lá. Escolhe o teu tempo antes de começar.\n\nNÍVEL 2 – Dentro da Arca\nPega no animal da caixa com E, leva-o à baia certa e larga-o com E. Acaba as 3 fases antes do tempo acabar!\n\nNo telemóvel usa os botões no ecrã.",
 		[UiKit.button("Entendi!", func(): help_ui.visible = false, "primary", "check", Vector2(260, 60), 24)], 0.6, 40)
 	help_ui.visible = false
 	add_child(help_ui)

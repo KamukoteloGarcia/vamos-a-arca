@@ -3,6 +3,7 @@ extends CanvasLayer
 # Autoload "Game" – serviços globais do jogo:
 #  - transições suaves entre cenas (fade)       -> Game.go(path)
 #  - efeitos sonoros gerados por código         -> Game.sfx("click")
+#  - música de fundo em loop                     -> Game.music("menu")
 #  - definições guardadas (volume, ecrã cheio, botões de toque)
 #  - progresso (níveis concluídos)
 #  - botão "voltar" do Android (chama on_back() da cena atual)
@@ -15,6 +16,10 @@ const MAIN_MENU := "res://cenas/main_menu.tscn"
 var volume := 0.8
 var fullscreen := false
 var touch_controls := true
+var sound_on := true         # efeitos sonoros
+var music_on := true         # música de fundo
+var level1_time := 120       # tempo do Nível 1 escolhido pelo jogador (segundos)
+const LEVEL1_TIMES := [60, 90, 120, 150, 180, 240, 300]
 var completed := {}
 var preloaded := {}          # cenas pré-carregadas pelo splash (carregamento instantâneo)
 
@@ -22,6 +27,13 @@ var _fade: ColorRect
 var _busy := false
 var _players: Array[AudioStreamPlayer] = []
 var _sounds := {}
+var _music: AudioStreamPlayer
+var _music_name := ""
+const MUSIC := {
+	"menu": "res://assets/audio/music_menu.wav",
+	"level1": "res://assets/audio/music_level1.wav",
+	"level2": "res://assets/audio/music_level2.wav",
+}
 
 func _ready() -> void:
 	layer = 100
@@ -31,7 +43,7 @@ func _ready() -> void:
 	touch_controls = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 	_fade = ColorRect.new()
 	_fade.color = Color("0b1020")
-	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.modulate.a = 0.0
 	add_child(_fade)
@@ -39,6 +51,10 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	_music = AudioStreamPlayer.new()
+	_music.volume_db = -9.0
+	_music.finished.connect(_on_music_finished)
+	add_child(_music)
 	_build_sounds()
 	load_settings()
 	apply_settings()
@@ -87,6 +103,9 @@ func load_settings() -> void:
 	volume = cf.get_value("settings", "volume", volume)
 	fullscreen = cf.get_value("settings", "fullscreen", fullscreen)
 	touch_controls = cf.get_value("settings", "touch_controls", touch_controls)
+	sound_on = cf.get_value("settings", "sound_on", sound_on)
+	music_on = cf.get_value("settings", "music_on", music_on)
+	level1_time = cf.get_value("settings", "level1_time", level1_time)
 	completed = cf.get_value("progress", "completed", {})
 
 func save_settings() -> void:
@@ -94,12 +113,19 @@ func save_settings() -> void:
 	cf.set_value("settings", "volume", volume)
 	cf.set_value("settings", "fullscreen", fullscreen)
 	cf.set_value("settings", "touch_controls", touch_controls)
+	cf.set_value("settings", "sound_on", sound_on)
+	cf.set_value("settings", "music_on", music_on)
+	cf.set_value("settings", "level1_time", level1_time)
 	cf.set_value("progress", "completed", completed)
 	cf.save(SAVE_PATH)
 
 func apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
 	AudioServer.set_bus_mute(0, volume <= 0.001)
+	if not music_on:
+		_music.stop()
+	elif _music_name != "" and not _music.playing:
+		_music.play()
 	if not OS.has_feature("mobile") and not OS.has_feature("web"):
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want:
@@ -115,8 +141,36 @@ func is_complete(level: int) -> bool:
 # ---------------------------------------------------------------------
 # Sons (sintetizados – não precisam de ficheiros de áudio)
 # ---------------------------------------------------------------------
+func _on_music_finished() -> void:
+	if music_on and _music.stream != null:
+		_music.play()  # loop
+
+# Música de fundo: troca suavemente de faixa (não recomeça se já for a mesma).
+func music(name: String) -> void:
+	if name == _music_name:
+		if music_on and not _music.playing:
+			_music.play()
+		return
+	_music_name = name
+	# Se existir um ficheiro .ogg ou .mp3 com o mesmo nome (ex.: música licenciada), usa-o.
+	var path: String = MUSIC.get(name, "")
+	for ext in [".ogg", ".mp3"]:
+		var alt: String = path.get_basename() + String(ext)
+		if path != "" and ResourceLoader.exists(alt):
+			path = alt
+			break
+	var stream: AudioStream = load(path) if path != "" and ResourceLoader.exists(path) else null
+	var tw := create_tween()
+	if _music.playing:
+		tw.tween_property(_music, "volume_db", -40.0, 0.4)
+	tw.tween_callback(func():
+		_music.stream = stream
+		_music.volume_db = -9.0
+		if music_on and stream != null:
+			_music.play())
+
 func sfx(name: String, pitch := 1.0) -> void:
-	if not _sounds.has(name):
+	if not sound_on or not _sounds.has(name):
 		return
 	for p in _players:
 		if not p.playing:

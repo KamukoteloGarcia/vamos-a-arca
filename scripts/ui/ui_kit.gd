@@ -336,3 +336,27 @@ static func touch_texture(icon_name: String, pressed := false, px := 132) -> Tex
 		tex = load("res://assets/ui/%s.png" % icon_name) if ResourceLoader.exists("res://assets/ui/%s.png" % icon_name) else null
 	_icons[key] = tex
 	return tex
+
+# ---------------------------------------------------------------------
+# Seletor  ‹ valor ›  (ex.: tempo do nível). fmt converte o valor em texto.
+# ---------------------------------------------------------------------
+static func stepper(values: Array, current, fmt: Callable, on_change: Callable, width := 150.0) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	var idx := maxi(0, values.find(current))
+	var lbl := label(fmt.call(values[idx]), 26, GOLD, 900, 6)
+	lbl.custom_minimum_size = Vector2(width, 0)
+	var state := {"i": idx}
+	var step := func(d: int):
+		state["i"] = clampi(state["i"] + d, 0, values.size() - 1)
+		lbl.text = fmt.call(values[state["i"]])
+		on_change.call(values[state["i"]])
+	h.add_child(icon_button("left", func(): step.call(-1), "secondary", 50))
+	h.add_child(lbl)
+	h.add_child(icon_button("right", func(): step.call(1), "secondary", 50))
+	return h
+
+static func fmt_time(sec) -> String:
+	var n := int(sec)
+	return "%d:%02d" % [n / 60, n % 60]

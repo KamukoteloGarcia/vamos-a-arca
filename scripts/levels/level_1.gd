@@ -21,9 +21,9 @@ extends Node2D
 # =====================================================================
 # 1) AJUSTES DO NÍVEL  –  MEXE AQUI PARA BALANCEAR O JOGO
 # =====================================================================
-const TIME_LIMIT := 60.0        # segundos totais até começar o dilúvio
-const GOAL := 10                # animais necessários para salvar o nível
-const DRIZZLE_START := 15.0     # segundo em que começa o sereno (chuvisco)
+var time_limit := 120.0         # segundos até ao dilúvio (escolhido pelo jogador: Game.level1_time)
+const GOAL := 15                # animais necessários para salvar o nível
+var drizzle_start := 30.0       # segundo em que começa o sereno (25% do tempo)
 const RAIN_MIN := 0.08          # intensidade da chuva quando começa (0..1)
 const MAX_DROPS := 400          # nº máximo de gotas (chuva forte)
 const FLOOD_DURATION := 4.0     # segundos que a água demora a subir no dilúvio
@@ -48,9 +48,10 @@ const ARK_SPACING := 46.0       # distância entre os animais na fila para a Arc
 # Mundo (resolução de DESIGN; o ecrã real pode ser mais largo/alto, ver _layout)
 const SCREEN_W := 1166.0
 const SCREEN_H := 656.0
-const WORLD_W := 3600.0         # largura total do nível
+const WORLD_W := 7600.0         # largura total do nível
 const GY := 430.0               # altura do chão
-const ARK_X := 3250.0           # posição (x) da Arca no fim do nível
+const ARK_X := 7200.0           # posição (x) da Arca no fim do nível
+const CHECKPOINT_X := 3980.0    # bandeira a meio do nível (ao morrer, recomeças aqui)
 
 # Imagens (opcionais – se não existirem, usa desenhos de reserva)
 const ANIMAL_PATH := "res://assets/animals/%d.png"
@@ -64,13 +65,19 @@ const ENEMY_HIT_H := 76.0       # caixa de colisão do inimigo (altura)
 # 2) DADOS DO NÍVEL (layout) – desenha o mapa aqui
 # =====================================================================
 # Troços de chão [x_inicio, x_fim]. Os espaços entre troços são BURACOS (água) – cair = morrer.
-const GROUND_SEGS := [[0.0, 700.0], [840.0, 1500.0], [1640.0, 2300.0], [2440.0, WORLD_W]]
+const GROUND_SEGS := [[0.0, 700.0], [840.0, 1500.0], [1640.0, 2300.0], [2440.0, 3400.0],
+	[3900.0, 5000.0], [5150.0, 6000.0], [6500.0, WORLD_W]]
 
 # Obstáculos no chão (pedras/troncos): Rect2(x, y, largura, altura). É preciso saltar por cima.
 const BLOCKS := [
 	Rect2(1000, GY - 45, 60, 45),
 	Rect2(1900, GY - 60, 50, 60),
-	Rect2(2750, GY - 50, 70, 50)]
+	Rect2(2750, GY - 50, 70, 50),
+	Rect2(3220, GY - 55, 55, 55),
+	Rect2(4440, GY - 50, 55, 50),
+	Rect2(4290, GY - 64, 60, 64),
+	Rect2(5560, GY - 58, 60, 58),
+	Rect2(6820, GY - 50, 60, 50)]
 
 # Plataformas no ar (só se pisa por cima): Rect2(x, y, largura, espessura).
 const PLATFORMS := [
@@ -78,7 +85,23 @@ const PLATFORMS := [
 	Rect2(1150, GY - 110, 150, 16),
 	Rect2(1310, GY - 200, 130, 16),
 	Rect2(2050, GY - 120, 150, 16),
-	Rect2(2550, GY - 110, 140, 16)]
+	Rect2(2550, GY - 110, 140, 16),
+	Rect2(2860, GY - 120, 140, 16),
+	Rect2(3040, GY - 230, 130, 16),
+	Rect2(4060, GY - 110, 140, 16),
+	Rect2(4400, GY - 210, 130, 16),
+	Rect2(4580, GY - 310, 130, 16),
+	Rect2(4760, GY - 160, 140, 16),
+	Rect2(5300, GY - 120, 150, 16),
+	Rect2(5500, GY - 230, 140, 16),
+	Rect2(6650, GY - 120, 140, 16),
+	Rect2(6880, GY - 220, 130, 16)]
+
+# Plataformas que se movem (sobre os buracos grandes): vão de x0 a x1 (posição da esquerda).
+const MOVERS := [
+	{"x0": 3420.0, "x1": 3770.0, "y": GY - 30.0, "w": 120.0, "spd": 120.0},
+	{"x0": 6020.0, "x1": 6220.0, "y": GY - 60.0, "w": 110.0, "spd": 95.0},
+	{"x0": 6260.0, "x1": 6390.0, "y": GY - 150.0, "w": 110.0, "spd": 80.0}]
 
 # Animais do nível: "sp" = índice da espécie (igual ao Nível 2), "x" e "y" = onde estão (y = pés).
 const LEVEL_ANIMALS := [
@@ -93,7 +116,15 @@ const LEVEL_ANIMALS := [
 	{"sp": 15, "x": 2220.0, "y": GY},
 	{"sp": 3, "x": 2620.0, "y": GY - 110},
 	{"sp": 16, "x": 2900.0, "y": GY},
-	{"sp": 1, "x": 3100.0, "y": GY}]
+	{"sp": 1, "x": 3100.0, "y": GY},
+	{"sp": 17, "x": 2660.0, "y": GY},
+	{"sp": 24, "x": 3100.0, "y": GY - 230},
+	{"sp": 25, "x": 4640.0, "y": GY - 310},
+	{"sp": 28, "x": 4900.0, "y": GY},
+	{"sp": 29, "x": 5570.0, "y": GY - 230},
+	{"sp": 30, "x": 5850.0, "y": GY},
+	{"sp": 31, "x": 6720.0, "y": GY - 120},
+	{"sp": 32, "x": 7050.0, "y": GY}]
 
 # Comportamento de CADA espécie (substitui ter um .gd por animal):
 #  "mode": "idle" (balança), "hop" (saltita), "walk" (passeia)
@@ -110,7 +141,15 @@ const ANIMAL_INFO := {
 	14: {"mode": "hop", "h": 40.0},
 	15: {"mode": "walk", "h": 40.0, "range": 15.0},
 	16: {"mode": "idle", "h": 54.0},
-	26: {"mode": "hop", "h": 40.0}}
+	26: {"mode": "hop", "h": 40.0},
+	17: {"mode": "walk", "h": 68.0, "range": 20.0},
+	24: {"mode": "walk", "h": 44.0, "range": 14.0},
+	25: {"mode": "hop", "h": 34.0},
+	28: {"mode": "hop", "h": 28.0},
+	29: {"mode": "idle", "h": 72.0},
+	30: {"mode": "walk", "h": 84.0, "range": 22.0},
+	31: {"mode": "hop", "h": 44.0},
+	32: {"mode": "idle", "h": 64.0}}
 const DEFAULT_INFO := {"mode": "idle", "h": 56.0, "range": 0.0}
 
 # Inimigos (pessoas que riem). Patrulham de x0 a x1 à velocidade "spd". Tocar = Noé morre.
@@ -119,7 +158,13 @@ const ENEMY_DEFS := [
 	{"x0": 1100.0, "x1": 1250.0, "y": GY, "spd": 80.0},
 	{"x0": 1680.0, "x1": 1850.0, "y": GY, "spd": 75.0},
 	{"x0": 2480.0, "x1": 2680.0, "y": GY, "spd": 85.0},
-	{"x0": 2950.0, "x1": 3050.0, "y": GY, "spd": 70.0}]
+	{"x0": 2950.0, "x1": 3150.0, "y": GY, "spd": 70.0},
+	{"x0": 4080.0, "x1": 4260.0, "y": GY, "spd": 80.0},
+	{"x0": 4560.0, "x1": 4950.0, "y": GY, "spd": 95.0},
+	{"x0": 5200.0, "x1": 5480.0, "y": GY, "spd": 85.0},
+	{"x0": 5680.0, "x1": 5950.0, "y": GY, "spd": 100.0},
+	{"x0": 6540.0, "x1": 6780.0, "y": GY, "spd": 90.0},
+	{"x0": 6900.0, "x1": 7120.0, "y": GY, "spd": 105.0}]
 
 const STAR_COLS := [Color("ffd23f"), Color("ff7b54"), Color("6bd6ff"), Color("9be564"), Color("ff8ad8")]
 const NAMES := ["Vacas","Cavalos","Ovelhas","Cabras","Porcos","Galinhas","Leões","Elefantes","Zebras","Girafas","Tigres","Ursos","Cães","Gatos","Coelhos","Patos","Perus","Bois","Lobos","Rinocerontes","Hipopótamos","Macacos","Cangurus","Crocodilos","Gansos","Pombos","Papagaios","Tartarugas","Hamsters","Lamas","Camelos","Galos","Burros","Águias","Corujas","Flamingos","Pinguins","Pavões","Cobras","Lagartos","Cisnes","Sapos"]
@@ -166,7 +211,7 @@ var hud_parts: Array = []        # partículas no ecrã
 var floaters: Array = []         # textos "+1"
 
 # progresso
-var time_left := TIME_LIMIT
+var time_left := time_limit
 var goal_done := false
 var ark_open := false
 var door_closed := false
@@ -180,6 +225,10 @@ var dying_pos := Vector2.ZERO
 var death_kind := "hit"          # "hit" (inimigo) ou "water" (caiu no buraco)
 var death_msg := ""
 var warn_stage := 0
+var movers: Array = []            # plataformas móveis (posição atual)
+var checkpoint_on := false
+var cp_t := 0.0                   # animação da bandeira a subir
+var invuln := 0.0                 # invencível por instantes depois de renascer
 var msg := ""
 var mt := 0.0
 
@@ -206,6 +255,7 @@ var lose_ui: Control
 # 4) INICIALIZAÇÃO
 # =====================================================================
 func _ready() -> void:
+	Game.music("level1")
 	# --- garante que o jogo ocupa o ecrã todo ---
 	position = Vector2.ZERO          # um Node2D deslocado no editor desloca o desenho todo
 	scale = Vector2.ONE
@@ -283,7 +333,19 @@ func _build_level() -> void:
 
 # (Re)inicia o nível do zero. Chamado ao começar, ao morrer e nos botões "Reiniciar".
 func _start_level() -> void:
-	time_left = TIME_LIMIT
+	time_limit = float(Game.level1_time)
+	drizzle_start = time_limit * 0.25
+	time_left = time_limit
+	checkpoint_on = false
+	cp_t = 0.0
+	invuln = 0.0
+	movers.clear()
+	for m in MOVERS:
+		var mm: Dictionary = m.duplicate()
+		mm["x"] = m["x0"]
+		mm["dir"] = 1.0
+		mm["dx"] = 0.0
+		movers.append(mm)
 	counted = 0
 	got = []
 	slot_pop = []
@@ -318,7 +380,7 @@ func _start_level() -> void:
 	warn_stage = 0
 	flash = 0.0
 	cam_x = clampf(pos.x - view_w * 0.5, 0.0, maxf(0.0, WORLD_W - view_w))
-	say("Resgata %d animais em %s! Cuidado com quem ri de ti." % [GOAL, fmt(TIME_LIMIT)], 5.0)
+	say("Resgata %d animais em %s! Cuidado com quem zomba de ti." % [GOAL, fmt(time_limit)], 5.0)
 
 func say(s: String, secs: float) -> void:
 	msg = s
@@ -348,8 +410,14 @@ func _make_ui() -> void:
 	add_child(ui_layer)
 	var big := Vector2(330, 66)
 	var mid := Vector2(330, 56)
-	intro_ui = UiKit.modal("Nível 1 · A Floresta", "Resgata %d animais em %d segundos antes do dilúvio.\nSalta os obstáculos e foge de quem zomba de ti!" % [GOAL, int(TIME_LIMIT)],
-		[UiKit.button("Começar", _on_play, "primary", "play", big, 28), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.55, 46)
+	var tlabel := UiKit.label("Escolhe o teu tempo", 18, UiKit.CREAM, 800)
+	var tstep := UiKit.stepper(Game.LEVEL1_TIMES, Game.level1_time, UiKit.fmt_time, func(v):
+		Game.level1_time = int(v)
+		Game.save_settings()
+		_start_level()
+		_set_sub(intro_ui, _intro_text()))
+	intro_ui = UiKit.modal("Nível 1 · A Floresta", _intro_text(),
+		[tlabel, tstep, UiKit.button("Começar", _on_play, "primary", "play", big, 28), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.55, 46)
 	pause_ui = UiKit.modal("Pausa", "", [UiKit.button("Continuar", _toggle_pause, "primary", "play", big, 26),
 		UiKit.button("Reiniciar nível", _on_retry, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.6, 50)
 	win_ui = UiKit.modal("Parabéns!", "Noé e os animais estão a salvo na Arca!", [UiKit.button("Próximo nível", _on_next_level, "primary", "next", big, 26),
@@ -362,6 +430,9 @@ func _make_ui() -> void:
 	ui_layer.add_child(win_ui)
 	ui_layer.add_child(lose_ui)
 	ui_layer.add_child(pause_btn)
+
+func _intro_text() -> String:
+	return "Resgata %d animais em %s antes do dilúvio.\nSalta os obstáculos e foge de quem zomba de ti!\nA meio do caminho há uma bandeira: se caíres, voltas lá." % [GOAL, fmt(float(Game.level1_time))]
 
 func _make_touch_buttons() -> void:
 	touch_layer = CanvasLayer.new()
@@ -451,8 +522,8 @@ func _update_play(delta: float) -> void:
 	# 1) Relógio: pára quando já resgataste os animais necessários
 	if not goal_reached():
 		time_left -= delta
-		var elapsed := TIME_LIMIT - time_left
-		if warn_stage == 0 and elapsed >= DRIZZLE_START:
+		var elapsed := time_limit - time_left
+		if warn_stage == 0 and elapsed >= drizzle_start:
 			warn_stage = 1
 			say("Começou a chuviscar... Despacha-te!", 3.0)
 		elif warn_stage == 1 and rain_level() >= 0.5:
@@ -465,15 +536,22 @@ func _update_play(delta: float) -> void:
 			time_left = 0.0
 			_start_flood()
 			return
-	# 2) Noé, animais, inimigos
+	# 2) Plataformas móveis (levam o Noé com elas), Noé, animais, inimigos
+	_update_movers(delta)
+	invuln = maxf(0.0, invuln - delta)
 	_move_player(delta)
+	if not checkpoint_on and pos.x >= CHECKPOINT_X:
+		checkpoint_on = true
+		Game.sfx("win", 1.5)
+		burst(parts, Vector2(CHECKPOINT_X, GY - 120.0), 24)
+		say("Bandeira alcançada! Se caíres, recomeças aqui.", 3.5)
 	_update_animals()
 	_check_pickups()
 	_update_enemies(delta)
 	# 3) Mortes
 	for e in enemies:
 		var er := Rect2(float(e["x"]) - ENEMY_HIT_W / 2.0, float(e["y"]) - ENEMY_HIT_H, ENEMY_HIT_W, ENEMY_HIT_H)
-		if _noe_rect().grow(-4.0).intersects(er):
+		if invuln <= 0.0 and _noe_rect().grow(-4.0).intersects(er):
 			_die("Os zombeteiros apanharam o Noé!", "hit")
 			return
 	if pos.y > GY + 40.0:  # os pés tocaram na água do buraco
@@ -534,12 +612,36 @@ func _move_player(delta: float) -> void:
 			vel.y = 0.0
 			r = _noe_rect()
 	if vel.y >= 0.0:
-		for p in platforms:
+		for p in _all_platforms():
 			if prev_y <= p.position.y + 0.5 and pos.y >= p.position.y and pos.x + NOE_W / 2.0 > p.position.x and pos.x - NOE_W / 2.0 < p.end.x:
 				pos.y = p.position.y
 				vel.y = 0.0
 				on_ground = true
 	noe_walking = dir != 0.0 and on_ground
+
+# Plataformas fixas + móveis (na posição atual)
+func _all_platforms() -> Array:
+	var all: Array = platforms.duplicate()
+	for m in movers:
+		all.append(Rect2(float(m["x"]), float(m["y"]), float(m["w"]), 16.0))
+	return all
+
+func _update_movers(delta: float) -> void:
+	for m in movers:
+		var x: float = m["x"]
+		var old := x
+		x += float(m["dir"]) * float(m["spd"]) * delta
+		if x >= float(m["x1"]):
+			x = float(m["x1"])
+			m["dir"] = -1.0
+		elif x <= float(m["x0"]):
+			x = float(m["x0"])
+			m["dir"] = 1.0
+		m["x"] = x
+		m["dx"] = x - old
+		# se o Noé está em cima, anda com a plataforma
+		if on_ground and absf(pos.y - float(m["y"])) < 1.5 and pos.x + NOE_W / 2.0 > old and pos.x - NOE_W / 2.0 < old + float(m["w"]):
+			pos.x += x - old
 
 func info(sp: int) -> Dictionary:
 	return ANIMAL_INFO.get(sp, DEFAULT_INFO)
@@ -612,14 +714,26 @@ func _die(why: String, kind := "hit") -> void:
 		burst(parts, Vector2(pos.x, GY + 30.0), 16, Color("9fd4ff"))
 	set_state("dying")
 
+# Renasce na bandeira: mantém os animais resgatados e o tempo que resta.
+func _respawn() -> void:
+	pos = Vector2(CHECKPOINT_X + 20.0, GY)
+	vel = Vector2.ZERO
+	face = 1.0
+	on_ground = false
+	invuln = 1.6
+
 func _update_dying(delta: float) -> void:
 	dying_t += delta
 	if dying_t >= DEATH_ANIM_TIME:
 		if AUTO_RESTART_ON_DEATH:
 			var why := death_msg
-			_start_level()
+			if checkpoint_on:
+				_respawn()
+				say("%s Voltas à bandeira!" % why, 3.0)
+			else:
+				_start_level()
+				say("%s Tenta outra vez!" % why, 3.0)
 			set_state("play")
-			say("%s Tenta outra vez!" % why, 3.0)
 		else:
 			_set_sub(lose_ui, death_msg)
 			set_state("lose")
@@ -631,6 +745,7 @@ func _start_flood() -> void:
 	set_state("flood")
 
 func _update_flood(delta: float) -> void:
+	_update_movers(delta)
 	_move_player(delta)
 	_update_animals()
 	_update_enemies(delta)
@@ -678,12 +793,12 @@ func _update_ark(delta: float) -> void:
 # 7) EFEITOS (chuva, relâmpagos, partículas, voo dos animais)
 # =====================================================================
 # Intensidade da chuva 0..1:
-#  antes de DRIZZLE_START = 0; depois sobe de RAIN_MIN até 1 ao chegar a TIME_LIMIT.
+#  antes de drizzle_start = 0; depois sobe de RAIN_MIN até 1 ao chegar a time_limit.
 func rain_level() -> float:
-	var elapsed := TIME_LIMIT - time_left
-	if elapsed < DRIZZLE_START:
+	var elapsed := time_limit - time_left
+	if elapsed < drizzle_start:
 		return 0.0
-	var u := clampf((elapsed - DRIZZLE_START) / (TIME_LIMIT - DRIZZLE_START), 0.0, 1.0)
+	var u := clampf((elapsed - drizzle_start) / (time_limit - drizzle_start), 0.0, 1.0)
 	return lerpf(RAIN_MIN, 1.0, u)
 
 func _update_effects(delta: float) -> void:
@@ -718,6 +833,8 @@ func _update_effects(delta: float) -> void:
 			_arrive(k)
 	for i in slot_pop.size():
 		slot_pop[i] = maxf(0.0, slot_pop[i] - delta)
+	if checkpoint_on:
+		cp_t = minf(1.0, cp_t + delta * 1.5)
 	_tick_parts(parts, delta)
 	_tick_parts(hud_parts, delta)
 	for k in range(floaters.size() - 1, -1, -1):
@@ -748,10 +865,10 @@ func _arrive(k: int) -> void:
 
 # Posição (x do painel) – o painel de contagem fica centrado no ecrã.
 func panel_x() -> float:
-	return view_w * 0.5 - 267.0
+	return view_w * 0.5 - 303.0
 
 func slot_pos(i: int) -> Vector2:
-	return Vector2(panel_x() + 150.0 + i * 37.0, safe.position.y + 42.0)  # centro da casa i
+	return Vector2(panel_x() + 140.0 + i * 31.0, safe.position.y + 42.0)  # centro da casa i
 
 func burst(arr: Array, c: Vector2, n: int, fixed := Color(0, 0, 0, 0)) -> void:
 	for i in n:
@@ -872,6 +989,8 @@ func _draw() -> void:
 	draw_ground()
 	draw_platforms()
 	draw_blocks()
+	draw_movers()
+	draw_checkpoint()
 	draw_ark()
 	draw_animals_world()
 	for e in enemies:
@@ -995,6 +1114,44 @@ func draw_platforms() -> void:
 		draw_rect(p, Color("8a5a2a"))
 		draw_rect(p, Color("3a2210"), false, 2.0)
 		draw_rect(Rect2(p.position.x, p.position.y - 4.0, p.size.x, 6.0), Color("3e8e3a"))
+
+func draw_movers() -> void:
+	for m in movers:
+		var r := Rect2(float(m["x"]), float(m["y"]), float(m["w"]), 16.0)
+		if r.end.x < cam_x - 40.0 or r.position.x > cam_x + view_w + 40.0:
+			continue
+		# jangada de troncos
+		draw_rect(Rect2(r.position + Vector2(0, 6), r.size), Color(0, 0, 0, 0.25))
+		var n := int(r.size.x / 22.0)
+		for i in n:
+			var lx := r.position.x + i * (r.size.x / n)
+			var lr := Rect2(lx, r.position.y, r.size.x / n - 2.0, r.size.y)
+			draw_rect(lr, Color("a0683a"))
+			draw_rect(lr, Color("3a2210"), false, 2.0)
+			draw_circle(Vector2(lr.end.x - 4.0, lr.get_center().y), 4.0, Color("c8985a"), true, -1.0, true)
+		draw_line(r.position + Vector2(4, 5), Vector2(r.end.x - 4.0, r.position.y + 5.0), Color("5b3418"), 3.0)
+		draw_line(r.position + Vector2(4, 12), Vector2(r.end.x - 4.0, r.position.y + 12.0), Color("5b3418"), 3.0)
+		# setas a indicar o movimento
+		var ay := r.position.y - 10.0
+		var al := 0.35 + 0.25 * sin(t * 4.0)
+		draw_colored_polygon(PackedVector2Array([Vector2(r.position.x - 4.0, ay), Vector2(r.position.x + 6.0, ay - 6.0), Vector2(r.position.x + 6.0, ay + 6.0)]), Color(1, 0.85, 0.3, al))
+		draw_colored_polygon(PackedVector2Array([Vector2(r.end.x + 4.0, ay), Vector2(r.end.x - 6.0, ay - 6.0), Vector2(r.end.x - 6.0, ay + 6.0)]), Color(1, 0.85, 0.3, al))
+
+func draw_checkpoint() -> void:
+	var x := CHECKPOINT_X
+	if absf(x - (cam_x + view_w * 0.5)) > view_w:
+		return
+	draw_rect(Rect2(x - 4.0, GY - 150.0, 8.0, 150.0), Color("e8dcc0"))
+	draw_rect(Rect2(x - 4.0, GY - 150.0, 8.0, 150.0), Color("3a2210"), false, 2.0)
+	draw_circle(Vector2(x, GY - 152.0), 7.0, UiKit.GOLD, true, -1.0, true)
+	var e := 1.0 - pow(1.0 - cp_t, 3.0)
+	var fy := lerpf(GY - 40.0, GY - 145.0, e)
+	var col := Color("d9534f").lerp(Color("4cb85a"), e)
+	var wv := sin(t * 6.0) * 4.0
+	draw_colored_polygon(PackedVector2Array([Vector2(x + 4.0, fy), Vector2(x + 58.0, fy + 12.0 + wv), Vector2(x + 4.0, fy + 30.0)]), col)
+	draw_polyline(PackedVector2Array([Vector2(x + 4.0, fy), Vector2(x + 58.0, fy + 12.0 + wv), Vector2(x + 4.0, fy + 30.0)]), Color("2a180a"), 2.0, true)
+	if checkpoint_on:
+		draw_circle(Vector2(x, GY - 90.0), 60.0, Color(0.4, 1.0, 0.5, 0.07 + 0.04 * sin(t * 3.0)), true, -1.0, true)
 
 func draw_blocks() -> void:
 	for i in BLOCKS.size():
@@ -1127,6 +1284,8 @@ func draw_noe() -> void:
 			stars = fall >= 1.0
 	else:
 		ellipse(Vector2(pos.x, GY if on_ground else pos.y), 16.0, 4.0, Color(0, 0, 0, 0.3))
+	if invuln > 0.0 and state == "play" and int(t * 14.0) % 2 == 0:
+		alpha *= 0.35  # a piscar depois de renascer
 	if alpha <= 0.0:
 		return
 	draw_circle(o + Vector2(0, -40), 70.0, Color(1, 0.85, 0.5, 0.08 * alpha))
@@ -1210,17 +1369,28 @@ func draw_hud() -> void:
 	draw_string(UiKit.font(600), Vector2(L + 16, top + 46), "A Floresta", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiKit.CREAM)
 	# painel de animais – centrado
 	var px := panel_x()
-	draw_style_box(_sb(dark, 20, UiKit.GOLD_DARK, 2, 8), Rect2(px, top, 534, 64))
+	draw_style_box(_sb(dark, 20, UiKit.GOLD_DARK, 2, 8), Rect2(px, top, 606, 64))
+	# barra do caminho: Noé -> bandeira -> Arca
+	var pb := Rect2(px + 20.0, top + 72.0, 566.0, 6.0)
+	draw_style_box(_sb(Color(0, 0, 0, 0.45), 3, Color.TRANSPARENT, 0), pb)
+	var prog := clampf(pos.x / ARK_X, 0.0, 1.0)
+	draw_rect(Rect2(pb.position, Vector2(pb.size.x * prog, pb.size.y)), Color(UiKit.GOLD, 0.8))
+	var cpx := pb.position.x + pb.size.x * (CHECKPOINT_X / ARK_X)
+	draw_line(Vector2(cpx, pb.position.y - 6.0), Vector2(cpx, pb.end.y + 2.0), Color.WHITE, 2.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(cpx, pb.position.y - 6.0), Vector2(cpx + 9.0, pb.position.y - 3.0), Vector2(cpx, pb.position.y)]), Color("4cb85a") if checkpoint_on else Color("d9534f"))
+	draw_circle(Vector2(pb.position.x + pb.size.x * prog, pb.get_center().y), 6.0, Color("3c75b0"), true, -1.0, true)
+	draw_arc(Vector2(pb.position.x + pb.size.x * prog, pb.get_center().y), 6.0, 0.0, TAU, 16, Color.WHITE, 2.0, true)
+	draw_texture(UiKit.icon("home", 16), Vector2(pb.end.x - 2.0, pb.position.y - 6.0), UiKit.GOLD)
 	draw_string(UiKit.font(700), Vector2(px + 18, top + 25), "Animais", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiKit.CREAM)
 	draw_string(font, Vector2(px + 18, top + 54), "%d/%d" % [counted, GOAL], HORIZONTAL_ALIGNMENT_LEFT, -1, 28, UiKit.GOLD)
 	for i in GOAL:
 		var c := slot_pos(i)
 		var filled := got[i] >= 0
-		var sr := Rect2(c.x - 16.0, c.y - 16.0, 32.0, 32.0)
+		var sr := Rect2(c.x - 14.0, c.y - 14.0, 28.0, 28.0)
 		if filled:
 			draw_style_box(_sb(Color(1, 0.85, 0.4, 0.25), 9, UiKit.GOLD, 2), sr)
 			var pp := 1.0 + slot_pop[i] * 0.7
-			draw_animal(got[i], make_xf(Vector2(c.x, c.y + 12.0), 0.0, 1.0, 1.0, 1.0), 24.0 * pp)
+			draw_animal(got[i], make_xf(Vector2(c.x, c.y + 11.0), 0.0, 1.0, 1.0, 1.0), 22.0 * pp)
 		else:
 			draw_style_box(_sb(Color(0, 0, 0, 0.35), 9, Color(1, 1, 1, 0.15), 2), sr)
 			txt("?", c.x, c.y + 6.0, 16, Color(1, 1, 1, 0.25))
@@ -1245,13 +1415,13 @@ func draw_hud() -> void:
 	draw_style_box(_sb(Color(0.5, 0.08, 0.08, 0.88) if low else dark, 18, Color("ff8a8a") if low else UiKit.GOLD_DARK, 2, 6), Rect2(tx0, top, tw, 56))
 	draw_texture(UiKit.icon("clock", 24), Vector2(tx0 + 14, top + 9), Color("ffb0b0") if blink else UiKit.CREAM)
 	draw_string(font, Vector2(tx0 + 46, top + 30), fmt(time_left), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("ffd0d0") if blink else Color.WHITE)
-	var fr := clampf(time_left / TIME_LIMIT, 0.0, 1.0)
+	var fr := clampf(time_left / time_limit, 0.0, 1.0)
 	var bar := Rect2(tx0 + 14, top + 40, tw - 28, 7)
 	draw_style_box(_sb(Color(0, 0, 0, 0.5), 4, Color.TRANSPARENT, 0), bar)
 	if fr > 0.03:
 		var bc := Color("6bd6ff").lerp(Color("ff5a5a"), 1.0 - fr)
 		draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * fr, bar.size.y - 2.0)), bc)
-	var tick := bar.position.x + bar.size.x * ((TIME_LIMIT - DRIZZLE_START) / TIME_LIMIT)  # início do sereno
+	var tick := bar.position.x + bar.size.x * ((time_limit - drizzle_start) / time_limit)  # início do sereno
 	draw_line(Vector2(tick, bar.position.y - 2.0), Vector2(tick, bar.end.y + 2.0), Color.WHITE, 2.0)
 	# mensagem – centro, em baixo
 	if state != "win" and mt > 0.0:

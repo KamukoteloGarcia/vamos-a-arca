@@ -62,6 +62,7 @@ var fw_timer := 0.0
 var touch_layer: CanvasLayer
 
 func _ready() -> void:
+	Game.music("level2")
 	scale = Vector2.ONE
 	var w := get_window()
 	w.content_scale_size = Vector2i(960, 540)

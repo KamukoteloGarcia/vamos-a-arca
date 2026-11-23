@@ -6,8 +6,8 @@ extends Control
 
 const LEVELS := [
 	{"n": 1, "title": "A Floresta", "path": "res://cenas/levels/level_1.tscn",
-	 "desc": "Resgata os animais antes do dilúvio e foge de quem zomba de ti.",
-	 "chips": [["clock", "60 s"], ["paw", "10 animais"], ["star", "Fácil"]]},
+	 "desc": "Uma longa jornada: resgata 15 animais antes do dilúvio e foge de quem zomba de ti.",
+	 "chips": [["clock", "Tempo à escolha"], ["paw", "15 animais"], ["star", "Fácil"]]},
 	{"n": 2, "title": "Dentro da Arca", "path": "res://cenas/levels/level_2.tscn",
 	 "desc": "Leva cada animal à sua baia. Três fases, cada vez mais animais!",
 	 "chips": [["clock", "3 fases"], ["paw", "42 espécies"], ["star", "Médio"]]},
@@ -18,6 +18,7 @@ var thumbs: Array[Control] = []
 var tex := {}
 
 func _ready() -> void:
+	Game.music("menu")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := Scenery.new()
 	bg.dim = 0.45
