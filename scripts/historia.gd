@@ -34,6 +34,7 @@ var sky_v := 0.0                  # céu (suavizado)
 var ark_v := 0.0                  # construção da arca (suavizada)
 var rain_v := 0.0
 var god_v := 0.0
+var look_v := 0.0                 # Noé a olhar para cima (suavizado)
 var flash := 0.0
 var done := false
 var typed_at := -1.0              # momento em que o texto acabou de ser escrito
@@ -177,7 +178,8 @@ func _process(delta: float) -> void:
 	sky_v = lerpf(sky_v, float(s["sky"]), k)
 	ark_v = lerpf(ark_v, float(s["ark"]), 1.0 - exp(-1.2 * delta))
 	rain_v = lerpf(rain_v, float(s.get("rain", 0.0)), k)
-	god_v = lerpf(god_v, 1.0 if s.get("god", false) else (0.35 if int(s["sky"]) < 2 else 0.15), k)
+	god_v = lerpf(god_v, 1.0 if s.get("god", false) else 0.0, 1.0 - exp(-1.6 * delta))
+	look_v = lerpf(look_v, 1.0 if s["who"] == "Deus" else 0.0, 1.0 - exp(-3.0 * delta))
 	flash = maxf(0.0, flash - delta)
 	if rain_v > 0.5 and randf() < 0.004:
 		flash = 0.3
@@ -203,6 +205,8 @@ func _draw() -> void:
 	var H := size.y
 	var k := H / 656.0
 	var gy := H * 0.74
+	var hole := Vector2(W * 0.38, H * 0.11)          # abertura de luz nas nuvens (Deus)
+	var feet := Vector2(W * 0.22, gy + 10 * k)        # pés do Noé
 	var sc: Array = _sky_cols(sky_v)
 	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(W, 0), Vector2(W, gy), Vector2(0, gy)]), PackedColorArray([sc[0], sc[0], sc[1], sc[1]]))
 	# arco-íris (aliança)
@@ -213,8 +217,6 @@ func _draw() -> void:
 			var c: Color = cols[i]
 			c.a = 0.75 * rb
 			draw_arc(Vector2(W * 0.55, gy + 40 * k), (420.0 - i * 17.0) * k, PI, TAU, 96, c, 17.0 * k, true)
-	# Deus: uma luz no céu
-	_draw_god(Vector2(W * 0.62, H * 0.17), k)
 	# nuvens (escurecem na tempestade)
 	var storm := clampf(sky_v - 1.0, 0.0, 1.0) * (1.0 - rb)
 	var cc := Color(1, 1, 1, 0.9).lerp(Color(0.22, 0.25, 0.32, 0.97), storm)
@@ -223,11 +225,15 @@ func _draw() -> void:
 		var cy := (50.0 + (i % 4) * 32.0) * k
 		for o in [Vector2(-34, 8), Vector2(-10, -10), Vector2(18, -6), Vector2(38, 8), Vector2(2, 10)]:
 			draw_circle(Vector2(cx, cy) + o * k, (26.0 + storm * 12.0) * k, cc, true, -1.0, true)
+	# Deus: uma abertura de luz nas nuvens
+	_draw_god_hole(hole, k, cc)
 	# colinas e chão
 	_hill(H * 0.62, 26.0 * k, Color("8fd06a").lerp(Color("39463a"), storm))
 	_hill(H * 0.68, 20.0 * k, Color("62b848").lerp(Color("2c3a2c"), storm))
 	draw_rect(Rect2(0, gy, W, H - gy), Color("4cae3c").lerp(Color("2a3a28"), storm))
 	draw_rect(Rect2(0, gy - 3 * k, W, 6 * k), Color("8fe05a").lerp(Color("3a4a36"), storm))
+	# feixe de luz que desce até ao Noé
+	_draw_god_beam(hole, feet, k)
 	# arca a ser construída
 	_draw_ark(Vector2(W * 0.74, gy), k, ark_v)
 	var s: Dictionary = SCENES[idx]
@@ -261,18 +267,17 @@ func _draw() -> void:
 	if noe_tex != null:
 		var nh := 300.0 * k
 		var nsz := Vector2(noe_tex.get_width() * nh / noe_tex.get_height(), nh)
-		var look_up := -0.06 if s["who"] == "Deus" else 0.0
+		var look_up := -0.09 * look_v   # inclina-se para trás, a olhar para a luz
 		var talk := absf(sin(t * 9.0)) * 5.0 * k if (s["who"] == "Noé" and st * CPS < float(_text_len())) else 0.0
 		var hammer := absf(sin(t * 7.0)) * 6.0 * k if s.get("build", false) else 0.0
 		var breathe := 1.0 + sin(t * 2.2) * 0.012
-		var feet := Vector2(W * 0.22, gy + 10 * k)
 		draw_set_transform(feet - Vector2(0, talk + hammer), look_up + sin(t * 1.3) * 0.012, Vector2(1.0, breathe))
 		draw_texture_rect(noe_tex, Rect2(-nsz.x * 0.5, -nsz.y, nsz.x, nsz.y), false)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
-		# raio de luz de Deus sobre o Noé
-		if god_v > 0.5 and s["who"] == "Deus":
-			var g := Vector2(W * 0.62, H * 0.17)
-			draw_colored_polygon(PackedVector2Array([g + Vector2(-20, 0) * k, g + Vector2(20, 0) * k, feet + Vector2(90, 0) * k, feet + Vector2(-90, 0) * k]), Color(1, 0.96, 0.7, 0.10 * god_v))
+		# o Noé fica envolvido pela luz
+		if god_v > 0.02:
+			for r in [1.0, 0.75, 0.5]:
+				_ellipse(feet + Vector2(0, -nh * 0.5), nsz.x * 0.75 * r, nh * 0.62 * r, Color(1, 0.97, 0.78, 0.07 * god_v))
 	# chuva e relâmpago
 	if rain_v > 0.02:
 		for i in int(220 * rain_v):
@@ -283,22 +288,60 @@ func _draw() -> void:
 	if flash > 0.0:
 		draw_rect(Rect2(0, 0, W, H), Color(1, 1, 1, flash))
 
-func _draw_god(c: Vector2, k: float) -> void:
+# Abertura nas nuvens por onde passa a luz de Deus (não é um sol):
+# um anel de nuvens com as bordas iluminadas e um "olho" de luz brilhante.
+func _draw_god_hole(c: Vector2, k: float, cloud: Color) -> void:
 	var g := god_v
-	var pulse := 1.0 + sin(t * 3.0) * 0.06 * g
-	for i in 18:
-		var a := t * 0.25 + i * TAU / 18.0
-		var r1 := 40.0 * k
-		var r2 := (260.0 + sin(t * 2.0 + i) * 30.0) * k * pulse
-		draw_colored_polygon(PackedVector2Array([c + Vector2(cos(a - 0.05), sin(a - 0.05)) * r1, c + Vector2(cos(a), sin(a)) * r2, c + Vector2(cos(a + 0.05), sin(a + 0.05)) * r1]), Color(1, 0.97, 0.75, 0.10 * g))
-	for r in [170.0, 120.0, 80.0, 52.0]:
-		draw_circle(c, r * k * pulse, Color(1, 0.96, 0.78, 0.10 + 0.10 * g), true, -1.0, true)
-	draw_circle(c, 34.0 * k * pulse, Color(1, 1, 0.92, 0.55 + 0.45 * g), true, -1.0, true)
-	draw_circle(c, 20.0 * k * pulse, Color(1, 1, 1, 0.9 * (0.4 + 0.6 * g)), true, -1.0, true)
-	for i in 10:
-		var a2 := t * 0.8 + i * 0.63
-		var rr := (60.0 + fposmod(t * 30.0 + i * 23.0, 120.0)) * k
-		draw_circle(c + Vector2(cos(a2), sin(a2)) * rr, 2.5 * k, Color(1, 1, 0.85, 0.6 * g), true, -1.0, true)
+	if g < 0.01:
+		return
+	var open := 0.25 + 0.75 * g
+	var sh := 0.85 + 0.15 * sin(t * 2.3) + 0.05 * sin(t * 7.1)
+	# anel de nuvens à volta da abertura
+	for i in 16:
+		var a := i / 16.0 * TAU + sin(t * 0.3) * 0.05
+		var p := c + Vector2(cos(a) * 165.0, sin(a) * 66.0) * k * open
+		var r := (44.0 + (i % 3) * 12.0) * k
+		var col := cloud.darkened(0.08)
+		col.a *= g
+		draw_circle(p, r, col, true, -1.0, true)
+	# bordas das nuvens iluminadas por dentro
+	for i in 16:
+		var a := i / 16.0 * TAU
+		var p := c + Vector2(cos(a) * 138.0, sin(a) * 52.0) * k * open
+		draw_circle(p, 30.0 * k, Color(1, 0.96, 0.8, 0.35 * g), true, -1.0, true)
+	# o "olho" de luz
+	for e in [[150.0, 64.0, 0.22], [118.0, 50.0, 0.35], [88.0, 37.0, 0.55], [58.0, 24.0, 0.8]]:
+		_ellipse(c, e[0] * k * open, e[1] * k * open, Color(1, 0.98, 0.86, e[2] * g * sh))
+	_ellipse(c, 32.0 * k * open, 12.0 * k * open, Color(1, 1, 1, g))
+
+# Feixe de luz da abertura até ao Noé, com raios finos e partículas a descer.
+func _draw_god_beam(c: Vector2, feet: Vector2, k: float) -> void:
+	var g := god_v
+	if g < 0.01:
+		return
+	var top_w := 110.0 * k
+	for layer in [[1.0, 0.07], [0.7, 0.08], [0.42, 0.10]]:
+		var w0: float = top_w * layer[0]
+		var w1: float = 340.0 * k * layer[0]
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-w0, 10 * k), c + Vector2(w0, 10 * k), feet + Vector2(w1, 0), feet + Vector2(-w1, 0)]), Color(1, 0.97, 0.78, layer[1] * g))
+	for i in 7:
+		var u := (i + 0.5) / 7.0 - 0.5
+		var shimmer := 0.5 + 0.5 * sin(t * 2.0 + i * 1.7)
+		var a := c + Vector2(u * top_w * 1.4, 10 * k)
+		var b := feet + Vector2(u * 560.0 * k, 0)
+		draw_line(a, b, Color(1, 1, 0.9, 0.10 * g * shimmer), 6.0 * k, true)
+	for i in 26:
+		var u := fposmod(i * 0.618 + t * 0.07, 1.0)
+		var side := fposmod(i * 0.377, 1.0) - 0.5
+		var p := c.lerp(feet, u) + Vector2(side * lerpf(top_w, 600.0 * k, u), 0)
+		draw_circle(p, (1.5 + 1.5 * fposmod(i * 0.31, 1.0)) * k, Color(1, 1, 0.85, 0.7 * g * sin(u * PI)), true, -1.0, true)
+
+func _ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 32:
+		var a := i / 32.0 * TAU
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	draw_colored_polygon(pts, col)
 
 func _hill(base: float, amp: float, col: Color) -> void:
 	var pts := PackedVector2Array()
