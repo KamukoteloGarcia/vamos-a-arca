@@ -231,6 +231,8 @@ var movers: Array = []            # plataformas móveis (posição atual)
 var checkpoint_on := false
 var cp_t := 0.0                   # animação da bandeira a subir
 var invuln := 0.0                 # invencível por instantes depois de renascer
+var lives := Game.LIVES           # 3 vidas: cair, ser apanhado ou o dilúvio tiram uma
+var lost_t := 0.0                 # animação do coração a partir
 var coins: Array = []             # moedas no mundo {"p": Vector2, "got": bool}
 var coin_count := 0
 var sign_t := 0.0                 # placa "Ajuda Noé..." no início
@@ -459,8 +461,8 @@ func _make_ui() -> void:
 		UiKit.button("Reiniciar nível", _on_retry, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.6, 50)
 	win_ui = UiKit.modal("Parabéns!", "Noé e os animais estão a salvo na Arca!", [UiKit.button("Próximo nível", _on_next_level, "primary", "next", big, 26),
 		UiKit.button("Jogar de novo", _on_retry, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.35, 60)
-	lose_ui = UiKit.modal("O dilúvio chegou!", "", [UiKit.button("Tentar de novo", _on_retry, "primary", "restart", big, 26),
-		UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.5, 48, Color("8fd3ff"))
+	lose_ui = UiKit.modal("Game Over", "", [UiKit.button("Tentar de novo", _on_retry, "primary", "restart", big, 26),
+		UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.6, 60, Color("ff6b5a"))
 	var pb := TextureButton.new()
 	pb.texture_normal = load(REF % "pause")
 	pb.ignore_texture_size = true
@@ -514,15 +516,18 @@ func _toggle_pause() -> void:
 		set_state("paused")
 
 func _on_play() -> void:
+	lives = Game.LIVES
 	_start_level()
 	set_state("play")
 
 func _on_retry() -> void:
+	lives = Game.LIVES
 	_start_level()
 	set_state("play")
 
 # "Novo Jogo": recomeça o Nível 2 do zero.
 func _on_new() -> void:
+	lives = Game.LIVES
 	_start_level()
 	set_state("play")
 
@@ -788,6 +793,8 @@ func _update_enemies(delta: float) -> void:
 func _die(why: String, kind := "hit") -> void:
 	death_msg = why
 	death_kind = kind
+	lives -= 1
+	lost_t = 1.0
 	Game.sfx("hit" if kind == "hit" else "wrong")
 	dying_t = 0.0
 	dying_pos = pos
@@ -807,8 +814,14 @@ func _respawn() -> void:
 func _update_dying(delta: float) -> void:
 	dying_t += delta
 	if dying_t >= DEATH_ANIM_TIME:
+		if lives <= 0:
+			lives = 0
+			_set_sub(lose_ui, "%s
+O Noé ficou sem vidas." % death_msg)
+			set_state("lose")
+			return
 		if AUTO_RESTART_ON_DEATH:
-			var why := death_msg
+			var why := death_msg + " Restam %d %s." % [lives, "vida" if lives == 1 else "vidas"]
 			if checkpoint_on:
 				_respawn()
 				say("%s Voltas à bandeira!" % why, 3.0)
@@ -833,8 +846,17 @@ func _update_flood(delta: float) -> void:
 	_update_enemies(delta)
 	flood_t += delta
 	if flood_t >= FLOOD_DURATION:
-		_set_sub(lose_ui, "O dilúvio começou! Resgataste %d de %d animais." % [counted, GOAL])
-		set_state("lose")
+		lives -= 1
+		lost_t = 1.0
+		if lives <= 0:
+			lives = 0
+			_set_sub(lose_ui, "O dilúvio começou! Resgataste %d de %d animais.
+O Noé ficou sem vidas." % [counted, GOAL])
+			set_state("lose")
+		else:
+			_start_level()
+			say("O dilúvio chegou antes de tempo! Restam %d %s. Tenta outra vez!" % [lives, "vida" if lives == 1 else "vidas"], 4.0)
+			set_state("play")
 
 # ---- objetivo cumprido: abre a Arca ----
 func _on_goal() -> void:
@@ -974,6 +996,7 @@ func firework(arr: Array, c: Vector2) -> void:
 		arr.append({"p": c, "v": Vector2(cos(a), sin(a)) * sp, "l": 1.6, "c": col, "s": randf_range(3.0, 5.5), "g": 110.0})
 
 func _tick_parts(arr: Array, delta: float) -> void:
+	lost_t = maxf(0.0, lost_t - delta * 0.5)
 	for k in range(arr.size() - 1, -1, -1):
 		var p: Dictionary = arr[k]
 		var v: Vector2 = p["v"]
@@ -1583,6 +1606,7 @@ func draw_hud() -> void:
 	draw_texture_rect(UiKit.icon("pin", 18), Rect2(L + 94.0, top + 42.0, 16.0, 18.0), false, Color.WHITE)
 	_out(Vector2(L + 114.0, top + 59.0), "Floresta", 17, Color.WHITE)
 	draw_texture_rect(_tex(Game.noe_portrait()), Rect2(L, top, 84.0, 84.0), false)
+	UiKit.draw_hearts(self, Vector2(L + 92.0, top + 72.0), lives, Game.LIVES, 22.0, t, lost_t)
 	# ---- tempo, moedas (direita) ----
 	var pw := 64.0
 	var cw := 112.0

@@ -327,6 +327,33 @@ const ICONS := {
 	"toggle_off": "<rect x='1' y='6' width='22' height='12' rx='6' fill='#5a4a3c'/><circle cx='7' cy='12' r='4.6' fill='#d8cbb8'/>",
 }
 
+# Corações das vidas: cheios (vidas que restam) e vazios (perdidas).
+# lost_t > 0 faz o último coração perdido "partir-se" (animação).
+static func draw_hearts(ci: CanvasItem, pos: Vector2, lives: int, total: int, sz := 22.0, t := 0.0, lost_t := 0.0) -> void:
+	for i in total:
+		var c := pos + Vector2(i * (sz + 6.0) + sz * 0.5, sz * 0.5)
+		var full := i < lives
+		var sc := 1.0
+		if full and i == lives - 1 and lives == 1:
+			sc = 1.0 + 0.12 * absf(sin(t * 6.0))      # última vida: o coração bate
+		if not full and i == lives and lost_t > 0.0:
+			sc = 1.0 + lost_t * 0.8
+		_heart(ci, c, sz * sc, Color("e8392f") if full else Color(0.2, 0.1, 0.05, 0.55), Color("fff4dc") if full else Color(0.85, 0.7, 0.55, 0.7))
+		if full:
+			ci.draw_circle(c + Vector2(-sz * 0.2, -sz * 0.12), sz * 0.1, Color(1, 1, 1, 0.7), true, -1.0, true)
+
+static func _heart(ci: CanvasItem, c: Vector2, sz: float, fill: Color, line: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 32:
+		var a := k / 32.0 * TAU
+		# curva de coração clássica
+		var x := 16.0 * pow(sin(a), 3.0)
+		var y := -(13.0 * cos(a) - 5.0 * cos(2.0 * a) - 2.0 * cos(3.0 * a) - cos(4.0 * a))
+		pts.append(c + Vector2(x, y) * (sz / 34.0))
+	ci.draw_colored_polygon(pts, fill)
+	pts.append(pts[0])
+	ci.draw_polyline(pts, line, maxf(1.5, sz * 0.09), true)
+
 static func icon(name: String, px := 28) -> Texture2D:
 	var key := "%s@%d" % [name, px]
 	if _icons.has(key):

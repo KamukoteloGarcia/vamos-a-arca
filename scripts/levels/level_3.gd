@@ -67,6 +67,8 @@ var pause_ui: Control
 var menu_ui: Control
 var win_ui: Control
 var lose_ui: Control
+var lives := Game.LIVES           # 3 vidas: o tempo da fase a acabar tira uma
+var lost_t := 0.0
 var time_left := 60.0
 var win_timer := -1.0
 var fw_timer := 0.0
@@ -187,8 +189,8 @@ func _make_ui() -> void:
 	pause_btn = pb
 	win_ui = UiKit.modal("Parabéns!", "Completaste as 3 fases e todos os animais estão na Arca!",
 		[UiKit.button("Jogar de novo", _on_new, "primary", "restart", big, 24), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.35, 60)
-	lose_ui = UiKit.modal("Tempo esgotado!", "Não deu tempo de organizar todos os animais.",
-		[UiKit.button("Tentar de novo", _on_retry, "primary", "restart", big, 24), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.5, 48, Color("8fd3ff"))
+	lose_ui = UiKit.modal("Game Over", "O tempo acabou e o Noé ficou sem vidas.",
+		[UiKit.button("Tentar de novo", _on_retry, "primary", "restart", big, 24), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.6, 60, Color("ff6b5a"))
 	ui.add_child(menu_ui)
 	ui.add_child(pause_ui)
 	ui.add_child(win_ui)
@@ -208,6 +210,7 @@ func set_state(s: String) -> void:
 		Game.mark_complete(3)
 
 func _on_play() -> void:
+	lives = Game.LIVES
 	setup_phase(0)
 	set_state("play")
 
@@ -215,11 +218,17 @@ func _on_continue() -> void:
 	set_state("play")
 
 func _on_new() -> void:
+	lives = Game.LIVES
 	setup_phase(0)
 	set_state("play")
 
 func _on_retry() -> void:
-	setup_phase(phase)
+	# depois do Game Over recomeça o nível do início, com as 3 vidas
+	if lives <= 0:
+		lives = Game.LIVES
+		setup_phase(0)
+	else:
+		setup_phase(phase)
 	set_state("play")
 
 func fmt(sec: float) -> String:
@@ -349,6 +358,7 @@ func act() -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	lost_t = maxf(0.0, lost_t - delta * 1.5)
 	if Input.is_action_just_pressed("pause") and (state == "play" or state == "paused"):
 		set_state("play" if state == "paused" else "paused")
 	var playing := state == "play"
@@ -425,7 +435,17 @@ func _process(delta: float) -> void:
 		if time_left <= 0.0:
 			time_left = 0.0
 			carry = -1
-			set_state("lose")
+			lives -= 1
+			lost_t = 1.0
+			if lives <= 0:
+				lives = 0
+				Game.sfx("wrong")
+				set_state("lose")
+			else:
+				Game.sfx("hit")
+				setup_phase(phase)
+				msg = "O tempo acabou! Perdeste uma vida (restam %d). Tenta a fase outra vez!" % lives
+				mt = 4.0
 	if playing and win_timer > 0.0:
 		win_timer -= delta
 		if win_timer <= 0.0:
@@ -848,6 +868,7 @@ func _draw() -> void:
 		draw_texture_rect(UiKit.icon("pin", 16), Rect2(80, top + 37, 14, 16), false)
 		_out(Vector2(97, top + 52), "Arca", 15, Color.WHITE)
 		draw_texture_rect(_tex(Game.noe_portrait()), Rect2(4, top, 72, 72), false)
+		UiKit.draw_hearts(self, Vector2(80, top + 60), lives, Game.LIVES, 18.0, t, lost_t)
 		_wood(Rect2(214, top + 8, 286, 50))
 		draw_texture_rect(_tex(REF % "paw"), Rect2(206, top + 1, 64, 64), false)
 		_out(Vector2(268, top + 29), "Espécies", 14, Color.WHITE)

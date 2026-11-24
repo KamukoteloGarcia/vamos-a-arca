@@ -10,6 +10,9 @@ extends CanvasLayer
 # =====================================================================
 
 const SAVE_PATH := "user://save.cfg"
+const LIVES := 3                    # vidas (tentativas) do Noé em cada nível
+const LEVEL_COUNT := 3
+const PROGRESS_VERSION := 2         # 2 = níveis renumerados (1 Construção, 2 Floresta, 3 Arca)
 const DESIGN_SIZE := Vector2i(1166, 656)
 const MAIN_MENU := "res://cenas/main_menu.tscn"
 
@@ -125,6 +128,9 @@ func load_settings() -> void:
 	music_on = cf.get_value("settings", "music_on", music_on)
 	level1_time = cf.get_value("settings", "level1_time", level1_time)
 	completed = cf.get_value("progress", "completed", {})
+	# o progresso antigo era de outra numeração dos níveis: recomeça do Nível 1
+	if int(cf.get_value("progress", "version", 1)) < PROGRESS_VERSION:
+		completed = {}
 	costume = cf.get_value("settings", "costume", costume)
 
 func save_settings() -> void:
@@ -136,6 +142,7 @@ func save_settings() -> void:
 	cf.set_value("settings", "music_on", music_on)
 	cf.set_value("settings", "level1_time", level1_time)
 	cf.set_value("progress", "completed", completed)
+	cf.set_value("progress", "version", PROGRESS_VERSION)
 	cf.set_value("settings", "costume", costume)
 	cf.save(SAVE_PATH)
 
@@ -175,6 +182,10 @@ func mark_complete(level: int) -> void:
 func is_complete(level: int) -> bool:
 	return completed.get(level, false)
 
+# Um nível só abre depois de passares o anterior (o Nível 1 está sempre aberto).
+func is_unlocked(level: int) -> bool:
+	return level <= 1 or is_complete(level - 1)
+
 # ---------------------------------------------------------------------
 # Sons (sintetizados – não precisam de ficheiros de áudio)
 # ---------------------------------------------------------------------
@@ -210,6 +221,10 @@ func music(name: String) -> void:
 			path = alt
 			break
 	var stream: AudioStream = load(path) if path != "" and ResourceLoader.exists(path) else null
+	# a música nunca acaba: repete sempre, sem pausa (ogg/mp3 em loop contínuo;
+	# os .wav recomeçam pelo sinal "finished" em _on_music_finished)
+	if stream is AudioStreamOggVorbis or stream is AudioStreamMP3:
+		stream.set("loop", true)
 	var tw := create_tween()
 	if _music.playing:
 		tw.tween_property(_music, "volume_db", -40.0, 0.4)

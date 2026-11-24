@@ -134,10 +134,19 @@ func _card(L: Dictionary) -> Control:
 	v.add_child(chips)
 
 	var path: String = L["path"]
-	v.add_child(UiKit.button("JOGAR", func(): Game.go(path), "primary", "play", Vector2(318, 60), 26))
+	if Game.is_unlocked(n):
+		v.add_child(UiKit.button("JOGAR", func(): Game.go(path), "primary", "play", Vector2(318, 60), 26))
+	else:
+		# bloqueado: só abre depois de passar o nível anterior
+		var lb := UiKit.button("BLOQUEADO", func(): pass, "ghost", "lock", Vector2(318, 60), 24)
+		lb.disabled = true
+		lb.tooltip_text = "Passa o Nível %d para abrir" % (n - 1)
+		v.add_child(lb)
 
 	# cresce um pouco ao passar o rato
 	card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
+	if not Game.is_unlocked(n):
+		card.modulate = Color(0.85, 0.85, 0.85)
 	card.mouse_entered.connect(func():
 		var tw := card.create_tween()
 		tw.tween_property(card, "scale", Vector2(1.03, 1.03), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
@@ -161,6 +170,18 @@ func _draw_thumb(c: Control, tex: Texture2D, n: int) -> void:
 		c.draw_texture_rect(tex, Rect2((r.size - sz) * 0.5, sz), false)
 	else:
 		_draw_build_thumb(c, r)
+	# nível bloqueado: imagem escura com cadeado
+	if not Game.is_unlocked(n):
+		c.draw_rect(r, Color(0.05, 0.03, 0.02, 0.62))
+		var lc := r.get_center() + Vector2(0, -6)
+		var lk := UiKit.icon("lock", 64)
+		c.draw_circle(lc, 46.0, Color(0.2, 0.11, 0.04, 0.85), true, -1.0, true)
+		c.draw_arc(lc, 46.0, 0.0, TAU, 48, Color("c8913f"), 3.0, true)
+		c.draw_texture_rect(lk, Rect2(lc - Vector2(32, 32), Vector2(64, 64)), false, Color("ffcf3a"))
+		var f0 := UiKit.font(900)
+		var msg := "Passa o Nível %d" % (n - 1)
+		c.draw_string_outline(f0, Vector2(0, r.end.y - 14.0), msg, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, 6, Color("2a1406"))
+		c.draw_string(f0, Vector2(0, r.end.y - 14.0), msg, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, Color("fff4dc"))
 	# fita com o número do nível
 	var rib := Rect2(0, 12, 120, 34)
 	c.draw_style_box(UiKit.sb(Color("e8392f"), 0, Color("8e1c16"), 0), rib)

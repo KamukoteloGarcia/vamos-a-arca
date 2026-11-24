@@ -122,6 +122,14 @@ var done_t := 0.0
 var preach_t := 4.0
 var preach_msg := ""
 var preach_a := 0.0
+# vidas: 3 tentativas; pedras que os zombadores fazem rolar e árvores a cair tiram uma vida
+var lives := Game.LIVES
+var lost_t := 0.0                # animação do coração a partir
+var hurt_t := 0.0                # Noé atingido (pisca e fica invencível)
+var stones: Array = []           # {"x", "vx", "rot"}
+var stone_warned := false
+const STONE_R := 13.0
+const HURT_TIME := 1.8
 var taught := {}                 # ações que a criança já fez (o dedo de ajuda deixa de aparecer)
 var act_press := 0.0             # animação de "carregar" no botão de ação
 var act_rect := Rect2()          # onde está o botão de ação no ecrã
@@ -138,6 +146,7 @@ var touch_btns: Array = []
 var pause_btn: BaseButton
 var pause_ui: Control
 var win_ui: Control
+var over_ui: Control
 
 # =====================================================================
 func _ready() -> void:
@@ -179,6 +188,11 @@ func _start() -> void:
 	carry = ""
 	pitch_left = 0
 	wood = 0
+	lives = Game.LIVES
+	lost_t = 0.0
+	hurt_t = 0.0
+	stones.clear()
+	stone_warned = false
 	door_done = false
 	window_done = false
 	elapsed = 0.0
@@ -193,7 +207,7 @@ func _start() -> void:
 	floaters.clear()
 	mockers.clear()
 	for d in [[1110.0, 0], [2150.0, 1], [3020.0, 2], [3820.0, 3]]:
-		mockers.append({"bx": d[0], "x": d[0], "look": d[1], "ph": randf() * 6.0})
+		mockers.append({"bx": d[0], "x": d[0], "look": d[1], "ph": randf() * 6.0, "throw": randf_range(3.0, 7.0)})
 	say("Deus disse: \"Faz para ti uma arca de madeira de gofer\" (Génesis 6:14)", 6.0)
 
 func say(s: String, secs: float) -> void:
@@ -268,6 +282,9 @@ func _make_ui() -> void:
 	win_ui = UiKit.modal("A Arca está pronta!", "Noé fez tudo como Deus mandou (Génesis 6:22).\nAgora é preciso reunir os animais!",
 		[UiKit.button("Próximo nível", _on_next, "primary", "next", big, 26),
 		UiKit.button("Jogar de novo", _on_retry, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.35, 54)
+	over_ui = UiKit.modal("Game Over", "O Noé ficou sem vidas.",
+		[UiKit.button("Tentar de novo", _on_retry, "primary", "restart", big, 26),
+		UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.6, 60, Color("ff6b5a"))
 	var pb := TextureButton.new()
 	pb.texture_normal = load(REF % "pause")
 	pb.ignore_texture_size = true
@@ -281,6 +298,7 @@ func _make_ui() -> void:
 	pause_btn = pb
 	ui_layer.add_child(pause_ui)
 	ui_layer.add_child(win_ui)
+	ui_layer.add_child(over_ui)
 	ui_layer.add_child(pause_btn)
 
 func set_state(s: String) -> void:
@@ -288,6 +306,7 @@ func set_state(s: String) -> void:
 	pause_btn.visible = s == "play" or s == "done"
 	pause_ui.visible = s == "paused"
 	win_ui.visible = s == "win"
+	over_ui.visible = s == "over"
 	touch_layer.visible = s == "play" and Game.touch_controls
 	get_viewport().gui_release_focus()
 
@@ -311,6 +330,8 @@ func _on_menu() -> void:
 func on_back() -> void:
 	if state in ["play", "done", "paused"]:
 		_toggle_pause()
+	elif state == "over":
+		_on_menu()
 	else:
 		_on_menu()
 
@@ -332,6 +353,7 @@ func _process(delta: float) -> void:
 	_update_world(delta)
 	noe_anim.update(delta, {
 		"speed": absf(vel.x) if state == "play" and on_ground else 0.0,
+		"hit": hurt_t > HURT_TIME - 0.5,
 		"on_ground": on_ground,
 		"vy": vel.y,
 		"carry": carry != "",
@@ -350,6 +372,9 @@ func _update_play(delta: float) -> void:
 	elapsed += delta
 	_move(delta)
 	_interact(delta)
+	_update_hazards(delta)
+	if state != "play":
+		return
 	# entrega automática do tronco no estaleiro
 	if carry == "log" and absf(pos.x - PILE_X) < 70.0:
 		carry = ""
@@ -389,6 +414,70 @@ func _update_done(delta: float) -> void:
 	if done_t >= 7.0:
 		Game.mark_complete(1)
 		set_state("win")
+
+# ---------- perigos: pedras a rolar e árvores a cair ----------
+func _update_hazards(delta: float) -> void:
+	hurt_t = maxf(0.0, hurt_t - delta)
+	# os zombadores fazem rolar pedras na direção do Noé (só depois do 1.º tronco)
+	if wood >= 1:
+		for m in mockers:
+			var dx := pos.x - float(m["x"])
+			m["throw"] = float(m["throw"]) - delta
+			if float(m["throw"]) <= 0.0 and absf(dx) > 160.0 and absf(dx) < 640.0:
+				m["throw"] = randf_range(5.0, 9.0)
+				stones.append({"x": float(m["x"]) + signf(dx) * 30.0, "vx": signf(dx) * randf_range(210.0, 260.0), "rot": 0.0, "d": 0.0})
+				if not stone_warned:
+					stone_warned = true
+					say("Cuidado! Salta por cima das pedras (botão ↑ ou ESPAÇO)!", 4.0)
+	for k in range(stones.size() - 1, -1, -1):
+		var st: Dictionary = stones[k]
+		var step := float(st["vx"]) * delta
+		st["x"] = float(st["x"]) + step
+		st["d"] = float(st["d"]) + absf(step)
+		st["rot"] = float(st["rot"]) + step / STONE_R
+		if float(st["d"]) > 900.0 or float(st["x"]) < 0.0 or float(st["x"]) > WORLD_W:
+			stones.remove_at(k)
+			continue
+		# acerta se os pés do Noé estiverem baixos (não saltou)
+		if hurt_t <= 0.0 and absf(float(st["x"]) - pos.x) < 16.0 + STONE_R and pos.y > GY - STONE_R * 2.0:
+			stones.remove_at(k)
+			_hurt("Uma pedra acertou no Noé!")
+			if state != "play":
+				return
+	# árvore a cair em cima do Noé
+	for tr in trees:
+		var f: float = tr["fall"]
+		if f > 0.78 and f < 1.0 and hurt_t <= 0.0:
+			var dxt := (pos.x - float(tr["x"])) * float(tr["dir"])
+			if dxt > 40.0 and dxt < float(tr["h"]) * 0.9:
+				_hurt("Afasta-te quando a árvore cai!")
+				return
+
+func _hurt(why: String) -> void:
+	lives -= 1
+	lost_t = 1.0
+	hurt_t = HURT_TIME
+	Game.sfx("hit")
+	vel = Vector2(-face * 180.0, -380.0)
+	on_ground = false
+	_burst(pos + Vector2(0, -60), 14, Color("ff6b5a"))
+	if carry == "log":
+		logs.append({"x": clampf(pos.x, 60.0, PILE_X - 120.0)})   # o tronco cai ao chão
+		carry = ""
+	if lives <= 0:
+		lives = 0
+		_set_over("%s
+O Noé ficou sem vidas." % why)
+		set_state("over")
+		Game.sfx("wrong")
+	else:
+		say("%s Restam %d %s." % [why, lives, "vida" if lives == 1 else "vidas"], 3.5)
+
+func _set_over(s2: String) -> void:
+	if over_ui != null and over_ui.has_meta("sub"):
+		var l := over_ui.get_meta("sub") as Label
+		if l != null:
+			l.text = s2
 
 func _move(delta: float) -> void:
 	var dir := Input.get_axis("move_left", "move_right")
@@ -563,6 +652,7 @@ func _interact(delta: float) -> void:
 func _update_world(delta: float) -> void:
 	mt = maxf(0.0, mt - delta)
 	act_press = maxf(0.0, act_press - delta * 5.0)
+	lost_t = maxf(0.0, lost_t - delta * 1.5)
 	build_pop = maxf(0.0, build_pop - delta * 0.8)
 	if hammer_q > 0:
 		hammer_t -= delta
@@ -671,6 +761,14 @@ func _draw() -> void:
 	for l in logs:
 		_draw_log(Transform2D(0.0, Vector2(float(l["x"]), GY - 2.0)))
 	_draw_scaffold()
+	for st in stones:
+		var sc := Vector2(float(st["x"]), GY - STONE_R)
+		_ell(Vector2(sc.x, GY), STONE_R, 3.0, Color(0, 0, 0, 0.25))
+		draw_circle(sc, STONE_R, Color("8d8a86"), true, -1.0, true)
+		var rv := Vector2(cos(float(st["rot"])), sin(float(st["rot"]))) * STONE_R * 0.55
+		draw_circle(sc + rv, STONE_R * 0.32, Color("6d6a66"), true, -1.0, true)
+		draw_circle(sc - rv * 0.6 + Vector2(-3, -4), STONE_R * 0.25, Color("b4b1ac"), true, -1.0, true)
+		draw_arc(sc, STONE_R, 0.0, TAU, 20, Color("4a4744"), 2.0, true)
 	for m in mockers:
 		_draw_mocker(m, wxf)
 	_draw_noe(wxf)
@@ -1048,6 +1146,13 @@ func _draw_trees() -> void:
 		_ell(Vector2(x, GY - 26), 10.0, 3.5, Color("d9a56a") if hp <= 0 else Color("7a4a24"))
 		if f >= 1.0:
 			continue
+		# aviso: onde a árvore vai cair (chão a vermelho)
+		if f > 0.0:
+			var za := float(tr["x"]) + float(tr["dir"]) * 40.0
+			var zb := float(tr["x"]) + float(tr["dir"]) * h * 0.9
+			var zr := Rect2(minf(za, zb), GY - 4.0, absf(zb - za), 10.0)
+			draw_rect(zr, Color(1, 0.2, 0.15, 0.35 + 0.25 * sin(t * 20.0)))
+			_label(Vector2((za + zb) * 0.5, GY - 40.0), "Cuidado!", Color("ff8a7a"))
 		var ang := float(tr["dir"]) * (PI * 0.5) * f * f
 		var sh := sin(t * 60.0) * 0.03 * float(tr["shake"]) / 0.3
 		draw_set_transform_matrix(_world_xf() * Transform2D(ang + sh, Vector2(x, GY - 20.0)))
@@ -1130,7 +1235,10 @@ func _draw_noe(wxf: Transform2D) -> void:
 	_ell(Vector2(pos.x, GY), 16.0, 4.0, Color(0, 0, 0, 0.3))
 	draw_circle(pos + Vector2(0, -40), 70.0, Color(1, 0.85, 0.5, 0.08))
 	var xf := wxf * Transform2D(0.0, Vector2(face, 1.0), 0.0, pos)
-	CharacterArt.draw_noe(self, xf, NOE_DRAW_H, t, noe_anim.opts())
+	var nop := noe_anim.opts()
+	if hurt_t > 0.0 and int(t * 14.0) % 2 == 0:
+		nop["mod"] = Color(1, 0.45, 0.45, 0.5)
+	CharacterArt.draw_noe(self, xf, NOE_DRAW_H, t, nop)
 	draw_set_transform_matrix(wxf)
 	# o que leva nas mãos (por cima da cabeça)
 	var palm := CharacterArt.noe_palm(NOE_DRAW_H)
@@ -1487,6 +1595,7 @@ func _draw_hud() -> void:
 	_out(Vector2(L + 96.0, top + 35.0), "Nível 1", 22, Color("ffd54a"))
 	_out(Vector2(L + 96.0, top + 59.0), "Construção", 17, Color.WHITE)
 	draw_texture_rect(_tex(Game.noe_portrait()), Rect2(L, top, 84.0, 84.0), false)
+	UiKit.draw_hearts(self, Vector2(L + 92.0, top + 72.0), lives, Game.LIVES, 22.0, t, lost_t)
 	# tempo (direita, antes do botão de pausa)
 	var tw := 124.0
 	var tx0 := R - 64.0 - 8.0 - tw
