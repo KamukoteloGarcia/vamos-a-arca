@@ -83,8 +83,21 @@ static func palm_offset(h: float) -> Vector2:
 	return Vector2((CARRY_PALM.x - FRAME_W * 0.5) * s, (CARRY_PALM.y - FOOT_Y) * s)
 
 # Frame por índice (usado pelo NoeAnimator, que controla a fase da animação).
+const FALLBACK := {"run": "walk", "carry": "walk", "carry_idle": "idle", "collect": "idle", "celeb": "jump", "hit": "jump", "blink": "idle", "laugh": "idle"}
+
 static func frame_at(actor: Dictionary, anim: String, idx: int) -> Texture2D:
 	if not actor.has(anim):
-		anim = "walk" if anim == "run" and actor.has("walk") else "idle"
+		anim = FALLBACK.get(anim, "idle")
+		if not actor.has(anim):
+			anim = "idle"
 	var arr: Array = actor[anim]
 	return arr[posmod(idx, arr.size())]
+
+# Frame por fração do ciclo (0..1): serve para qualquer nº de frames (4, 8...)
+static func frame_frac(actor: Dictionary, anim: String, f: float) -> Texture2D:
+	if not actor.has(anim):
+		anim = FALLBACK.get(anim, "idle")
+		if not actor.has(anim):
+			anim = "idle"
+	var arr: Array = actor[anim]
+	return arr[clampi(int(fposmod(f, 1.0) * arr.size()), 0, arr.size() - 1)]

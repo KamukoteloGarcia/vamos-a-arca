@@ -88,7 +88,7 @@ static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts :
 	if spr != null and opts.has("anim"):
 		# estado vindo do NoeAnimator (níveis): animação + frame + inclinação
 		var an: String = opts["anim"]
-		var tex := ActorFrames.frame_at(spr, an, int(opts.get("idx", 0)))
+		var tex := ActorFrames.frame_frac(spr, an, float(opts["f"])) if opts.has("f") else ActorFrames.frame_at(spr, an, int(opts.get("idx", 0)))
 		var lean: float = opts.get("lean", 0.0)
 		var br := 1.0 + sin(t * (1.4 if an == "sleep" else 2.2)) * (0.022 if an == "sleep" else 0.01)
 		var mod2: Color = opts.get("mod", Color.WHITE)
@@ -296,8 +296,11 @@ static func _zzz(ci: CanvasItem, xf: Transform2D, h: float, t: float, alpha: flo
 
 # Posição da palma do Noé a carregar (em relação aos pés). Sem sprites: por cima da cabeça.
 static func noe_palm(h: float) -> Vector2:
-	if ActorFrames.noe() != null:
+	var spr = ActorFrames.noe()
+	if spr != null and spr.has("carry"):
 		return ActorFrames.palm_offset(h)
+	if spr != null:
+		return Vector2(h * 0.04, -h * 0.97)  # arte nova: o animal vai por cima da cabeça
 	return Vector2(0, -h + 4.0)
 
 # =====================================================================

@@ -115,12 +115,12 @@ func opts() -> Dictionary:
 			o["sleep"] = true
 		State.WALK:
 			o["anim"] = "walk"
-			o["idx"] = step
-			o["lean"] = 0.06
+			o["f"] = fposmod(phase, 1.0)
+			o["lean"] = 0.03
 		State.RUN:
 			o["anim"] = "run"
-			o["idx"] = step
-			o["lean"] = 0.13
+			o["f"] = fposmod(phase, 1.0)
+			o["lean"] = 0.09
 		State.JUMP:
 			o["anim"] = "jump"
 			if air_t < 0.06:
@@ -150,7 +150,7 @@ func opts() -> Dictionary:
 		State.CARRY:
 			if _speed > 5.0:
 				o["anim"] = "carry"
-				o["idx"] = step
+				o["f"] = fposmod(phase, 1.0)
 				o["lean"] = 0.05
 			else:
 				o["anim"] = "carry_idle"
