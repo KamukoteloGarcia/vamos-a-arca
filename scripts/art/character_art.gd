@@ -87,13 +87,29 @@ static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts :
 	var spr = ActorFrames.noe()
 	if spr != null:
 		var anim := "idle"
-		if opts.get("carry", false) or opts.get("cheer", false) or opts.get("wave", false):
+		if opts.get("cheer", false) or opts.get("wave", false):
 			anim = "celeb"
 		elif float(opts.get("air", 0.0)) > 0.0:
 			anim = "jump"
 		elif opts.get("moving", false):
 			anim = "run"
-		ActorFrames.draw(ci, xf, h, ActorFrames.frame(spr, anim, t, float(opts.get("vy", 0.0))), opts.get("mod", Color.WHITE))
+		elif opts.get("carry", false):
+			anim = "celeb"
+		# Animações que ainda não têm frames próprios são feitas a partir do
+		# idle com movimento (balançar, esticar, saltitar), à volta dos pés.
+		var w: float = opts.get("walk", t * 11.0)
+		var ax := Transform2D(0.0, Vector2(1.0, 1.0 + sin(t * 2.2) * 0.012), 0.0, Vector2.ZERO)  # respirar
+		if anim == "run" and not spr.has("run"):
+			var b := absf(sin(w))
+			ax = Transform2D(sin(w) * 0.06, Vector2(1.0 + (1.0 - b) * 0.025, 1.0 - (1.0 - b) * 0.03), 0.0, Vector2(0, -b * 6.0))
+		elif anim == "jump" and not spr.has("jump"):
+			var vy: float = opts.get("vy", 0.0)
+			var st := clampf(-vy / 900.0, -1.0, 1.0)
+			ax = Transform2D(0.08 * st, Vector2(1.0 - st * 0.06, 1.0 + st * 0.08), 0.0, Vector2.ZERO)
+		elif anim == "celeb" and not spr.has("celeb"):
+			var hp := absf(sin(t * 6.0))
+			ax = Transform2D(sin(t * 6.0) * 0.05, Vector2(1.0 - hp * 0.02, 1.0 + hp * 0.03), 0.0, Vector2(0, -hp * 10.0))
+		ActorFrames.draw(ci, xf * ax, h, ActorFrames.frame(spr, anim, t, float(opts.get("vy", 0.0))), opts.get("mod", Color.WHITE))
 		return
 	_begin(ci, xf, h, 100.0, opts.get("mod", Color.WHITE))
 	var moving: bool = opts.get("moving", false)

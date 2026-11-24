@@ -41,7 +41,7 @@ const COYOTE_TIME := 0.10       # tolerância para saltar logo depois de sair da
 const JUMP_BUFFER := 0.10       # tolerância para carregar no salto um pouco antes de aterrar
 const NOE_W := 34.0             # largura da caixa de colisão do Noé
 const NOE_H := 80.0             # altura da caixa de colisão do Noé
-const NOE_DRAW_H := 94.0        # altura com que o Noé é desenhado
+const NOE_DRAW_H := 104.0       # altura com que o Noé é desenhado
 const ARK_WALK_SPEED := 150.0   # velocidade de Noé/animais a entrar na Arca
 const ARK_SPACING := 46.0       # distância entre os animais na fila para a Arca
 

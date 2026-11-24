@@ -58,3 +58,39 @@ python tools/fatiar_sprites.py zomba1.png     8 assets/people/0/frames laugh --t
 A ferramenta remove o fundo liso, põe todos os frames na mesma escala (cerca de 250 px de altura), alinha os pés e grava os PNG com os nomes certos. Se a folha tiver várias linhas, juntem `--linhas 2`.
 
 Depois abram o projeto no Godot (para importar os PNG) e joguem: o Noé e os zombadores passam a usar os sprites em todo o jogo, incluindo menus, níveis e miniaturas.
+
+## 5. Noé oficial e animações (já no jogo)
+
+A ilustração oficial está em `assets/noe/noe_oficial.png`. As animações (caminhar, saltar, comemorar) e os 5 zombadores são gerados a partir dela:
+
+```
+python tools/gerar_animacoes.py
+```
+
+Se trocarem a ilustração do Noé, corram este comando outra vez.
+
+## 6. Animais no estilo das ilustrações
+
+Cada animal é um PNG em `assets/animals/<número>.png` (fundo transparente, a olhar para a **direita**, qualquer tamanho). Basta substituir o ficheiro: o jogo inteiro passa a usar o novo desenho.
+
+| Nº | Animal | Nº | Animal | Nº | Animal |
+|---|---|---|---|---|---|
+| 0 | vaca | 14 | coelho | 28 | hamster |
+| 1 | cavalo | 15 | pato | 29 | lama |
+| 2 | ovelha | 16 | peru | 30 | camelo |
+| 3 | cabra | 17 | boi | 31 | galo |
+| 4 | porco | 18 | lobo | 32 | burro |
+| 5 | galinha | 19 | rinoceronte | 33 | águia |
+| 6 | leão | 20 | hipopótamo | 34 | coruja |
+| 7 | elefante | 21 | macaco | 35 | flamingo |
+| 8 | zebra | 22 | canguru | 36 | pinguim |
+| 9 | girafa | 23 | crocodilo | 37 | pavão |
+| 10 | tigre | 24 | ganso | 38 | cobra |
+| 11 | urso | 25 | pombo | 39 | lagarto |
+| 12 | cão | 26 | papagaio | 40 | cisne |
+| 13 | gato | 27 | tartaruga | 41 | sapo |
+
+**Prompt (trocar o nome do animal):**
+> Cute stylized 3D cartoon [giraffe] for a children's Bible game, same art style as the reference image (soft Pixar-like shading, big friendly eyes, warm colors). Full body, side view facing right, standing, happy expression. Transparent background, no shadow, no text.
+
+Para tirar fundo branco e cortar as margens, podem usar: `python tools/fatiar_sprites.py girafa.png 1 . 9 --tirar-fundo` e depois mover `9.png` para `assets/animals/`.
