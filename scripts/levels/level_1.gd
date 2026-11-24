@@ -74,6 +74,13 @@ const PHASES := [
 const MOCKS := ["HA HA HA!", "Um barco em terra seca?!", "Chuva? Nunca vi!", "Onde está a água, Noé?", "Que ideia maluca!", "HI HI HI!"]
 const PREACH := ["Deus vai mandar o dilúvio!", "Arrependei-vos e vinde!", "Há lugar na Arca para vós!"]
 const REF := "res://assets/ui/ref/%s.png"
+const ACT_SIZE := 150            # botão de ação (grande, para dedos pequenos)
+# passos de cada fase (o passo atual brilha no painel do topo)
+const STEPS := [
+	["Vai à árvore", "Corta 3 vezes", "Pega no tronco", "Leva à Arca"],
+	["Vai ao pote", "Enche o balde", "Vai à Arca", "Pinta"],
+	["Vai à bancada", "Pega a peça", "Leva ao lugar", "Põe a peça"],
+]
 const STAR_COLS := [Color("ffd23f"), Color("ff7b54"), Color("6bd6ff"), Color("9be564"), Color("ff8ad8")]
 const FINAL_TEXT := "\"Assim fez Noé; conforme a tudo o que Deus lhe mandou, assim o fez.\""
 
@@ -115,6 +122,9 @@ var done_t := 0.0
 var preach_t := 4.0
 var preach_msg := ""
 var preach_a := 0.0
+var taught := {}                 # ações que a criança já fez (o dedo de ajuda deixa de aparecer)
+var act_press := 0.0             # animação de "carregar" no botão de ação
+var act_rect := Rect2()          # onde está o botão de ação no ecrã
 
 var mockers: Array = []
 var parts: Array = []
@@ -215,14 +225,16 @@ func _layout() -> void:
 	var m := 18.0
 	if pause_btn != null:
 		pause_btn.position = Vector2(safe.end.x - pause_btn.custom_minimum_size.x - m, safe.position.y + 10.0)
+	# botão de ação no canto inferior direito (também desenhado no PC, com a tecla E)
+	act_rect = Rect2(safe.end.x - ACT_SIZE - m, safe.end.y - ACT_SIZE - m - 26.0, ACT_SIZE, ACT_SIZE)
 	for b in touch_btns:
 		var bw: float = b.texture_normal.get_width()
 		var by: float = safe.end.y - b.texture_normal.get_height() - m
 		match String(b.name):
 			"left": b.position = Vector2(safe.position.x + m, by)
 			"right": b.position = Vector2(safe.position.x + m + bw + 16.0, by)
-			"interact": b.position = Vector2(safe.end.x - bw - m, by)
-			"jump": b.position = Vector2(safe.end.x - (bw + m) * 2.0 - 4.0, by)
+			"interact": b.position = act_rect.position
+			"jump": b.position = Vector2(act_rect.position.x - bw - 18.0, by)
 
 # ---------- interface ----------
 func _make_touch_buttons() -> void:
@@ -232,8 +244,14 @@ func _make_touch_buttons() -> void:
 	for d in [["left", "move_left", "left"], ["right", "move_right", "right"], ["jump", "jump", "jump"], ["interact", "interact", "grab"]]:
 		var b := TouchScreenButton.new()
 		b.name = d[0]
-		b.texture_normal = UiKit.touch_texture(d[2], false, 110)
-		b.texture_pressed = UiKit.touch_texture(d[2], true, 110)
+		if d[0] == "interact":
+			# botão de ação: só a área de toque; o desenho (ícone + nome da ação)
+			# é feito em _draw_action_button(), porque muda com o que há para fazer
+			var img := Image.create(ACT_SIZE, ACT_SIZE, false, Image.FORMAT_RGBA8)
+			b.texture_normal = ImageTexture.create_from_image(img)
+		else:
+			b.texture_normal = UiKit.touch_texture(d[2], false, 110)
+			b.texture_pressed = UiKit.touch_texture(d[2], true, 110)
 		b.action = d[1]
 		b.passby_press = true
 		touch_layer.add_child(b)
@@ -400,7 +418,7 @@ func _target() -> Dictionary:
 	var ph := phase()
 	if ph == 0:
 		if carry == "log":
-			return {"kind": "drop"}
+			return {}   # leva o tronco: a entrega na Arca é automática
 		for l in logs.size():
 			if absf(float(logs[l]["x"]) - pos.x) < 60.0:
 				return {"kind": "log", "i": l}
@@ -460,6 +478,10 @@ func _interact(delta: float) -> void:
 	var k: String = tg.get("kind", "")
 	var press := Input.is_action_just_pressed("interact")
 	var hold := Input.is_action_pressed("interact")
+	if press:
+		act_press = 1.0
+	if press and k != "":
+		taught[k] = true
 	match k:
 		"tree":
 			if hold and swing_t <= 0.0:
@@ -484,10 +506,6 @@ func _interact(delta: float) -> void:
 				noe_anim.collect()
 				Game.sfx("pickup", 0.8)
 				say("Leva o tronco para o estaleiro, junto da Arca!", 3.0)
-		"drop":
-			if press:
-				logs.append({"x": pos.x + face * 40.0})
-				carry = ""
 		"pot":
 			if press:
 				carry = "pitch"
@@ -498,7 +516,8 @@ func _interact(delta: float) -> void:
 		"section":
 			if hold:
 				var i: int = tg["i"]
-				coat[i] = minf(1.0, coat[i] + delta / 1.2)
+				# cada toque pinta um quarto; manter carregado também pinta
+				coat[i] = minf(1.0, coat[i] + (0.25 if press else delta / 1.2))
 				if swing_t <= 0.0:
 					swing_t = 0.3
 					swing_kind = "brush"
@@ -543,6 +562,7 @@ func _interact(delta: float) -> void:
 
 func _update_world(delta: float) -> void:
 	mt = maxf(0.0, mt - delta)
+	act_press = maxf(0.0, act_press - delta * 5.0)
 	build_pop = maxf(0.0, build_pop - delta * 0.8)
 	if hammer_q > 0:
 		hammer_t -= delta
@@ -671,6 +691,7 @@ func _draw() -> void:
 	if state == "done" or state == "win":
 		_draw_final()
 	_draw_hud()
+	_draw_action_button()
 
 # ---- céu de antes do dilúvio (sem arco-íris: esse só vem depois, Gén 9:13) ----
 func _draw_sky() -> void:
@@ -1140,25 +1161,292 @@ func _draw_noe(wxf: Transform2D) -> void:
 	if preach_a > 0.0 and state == "play":
 		_bubble(Vector2(pos.x, GY - 178.0), preach_msg, clampf(preach_a, 0.0, 1.0), Color("1d4f8a"))
 
-# setas de ajuda e tecla de ação
+# ---------------------------------------------------------------------
+# AJUDA PARA A CRIANÇA: o que fazer agora, onde e com que botão
+# ---------------------------------------------------------------------
+# Passo atual (0..3) da fase em curso
+func _step() -> int:
+	var tg := _target()
+	var k: String = tg.get("kind", "")
+	match phase():
+		0:
+			if carry == "log":
+				return 3
+			if logs.size() > 0:
+				return 2
+			return 1 if k == "tree" else 0
+		1:
+			if carry != "pitch":
+				return 1 if k == "pot" else 0
+			return 3 if k == "section" else 2
+		2:
+			if carry == "":
+				return 1 if k == "bench" else 0
+			return 3 if (k == "door" or k == "window") else 2
+	return 3
+
+# O botão de ação: ícone, nome, se está ativo e a dica de para onde ir
+func _action_info() -> Dictionary:
+	var tg := _target()
+	var k: String = tg.get("kind", "")
+	match k:
+		"tree": return {"icon": "axe", "label": "CORTAR", "on": true, "kind": k}
+		"log": return {"icon": "hand", "label": "PEGAR", "on": true, "kind": k}
+		"pot": return {"icon": "bucket", "label": "ENCHER", "on": true, "kind": k}
+		"section": return {"icon": "brush", "label": "PINTAR", "on": true, "kind": k}
+		"bench": return {"icon": "hand", "label": "PEGAR", "on": true, "kind": k}
+		"door": return {"icon": "door", "label": "PÔR PORTA", "on": true, "kind": k}
+		"window": return {"icon": "window", "label": "PÔR JANELA", "on": true, "kind": k}
+	# nada para fazer aqui: botão apagado + dica
+	match phase():
+		0:
+			if carry == "log":
+				return {"icon": "log", "label": "LEVAR", "on": false, "hint": "Leva o tronco até à Arca →"}
+			if logs.size() > 0:
+				return {"icon": "hand", "label": "PEGAR", "on": false, "hint": "Anda até ao tronco"}
+			return {"icon": "axe", "label": "CORTAR", "on": false, "hint": "Anda até uma árvore ←"}
+		1:
+			if carry != "pitch":
+				return {"icon": "bucket", "label": "ENCHER", "on": false, "hint": "Anda até ao pote de betume"}
+			return {"icon": "brush", "label": "PINTAR", "on": false, "hint": "Anda até uma parte clara da Arca"}
+		2:
+			if carry == "door":
+				return {"icon": "door", "label": "PÔR PORTA", "on": false, "hint": "Leva a porta ao lado da Arca"}
+			if carry == "window":
+				return {"icon": "window", "label": "PÔR JANELA", "on": false, "hint": "Leva a janela até à escada"}
+			return {"icon": "hand", "label": "PEGAR", "on": false, "hint": "Anda até à bancada"}
+	return {"icon": "hand", "label": "", "on": false}
+
+# Instrução em frase completa (aparece por baixo dos passos)
+func _instruction() -> String:
+	var tg := _target()
+	var k: String = tg.get("kind", "")
+	var btn := "CORTAR"
+	match k:
+		"tree":
+			var tr: Dictionary = trees[int(tg["i"])]
+			var left: int = tr["hp"]
+			return "Carrega em CORTAR %d %s para a árvore cair!" % [left, "vez" if left == 1 else "vezes"]
+		"log": return "Carrega em PEGAR para levantar o tronco."
+		"pot": return "Carrega em ENCHER para encher o balde de betume."
+		"section": return "Carrega em PINTAR (ou mantém carregado) até a barra encher."
+		"bench": return "Carrega em PEGAR para levar a %s." % ("porta" if not door_done else "janela")
+		"door": return "Carrega em PÔR PORTA!"
+		"window": return "Carrega em PÔR JANELA!"
+	match phase():
+		0:
+			if carry == "log":
+				return "Leva o tronco até à zona amarela junto da Arca (→)."
+			if logs.size() > 0:
+				return "Anda até ao tronco que caiu."
+			return "Anda até uma árvore (segue a seta amarela)."
+		1:
+			if carry != "pitch":
+				return "Anda até ao pote de betume ao lume."
+			return "Anda até uma parte clara da Arca para a pintar."
+		2:
+			if carry == "door":
+				return "Leva a porta até ao contorno a piscar, ao lado da Arca."
+			if carry == "window":
+				return "Leva a janela até à escada (→)."
+			return "Anda até à bancada de madeira."
+	return btn
+
+# setas e etiquetas no mundo
 func _draw_hints(wxf: Transform2D) -> void:
 	if state != "play":
 		return
+	var ph := phase()
+	# zona de entrega dos troncos (brilha quando levas um)
+	if ph == 0:
+		var za := 0.25 + 0.2 * sin(t * 5.0) if carry == "log" else 0.12
+		_ell(Vector2(PILE_X, GY + 4.0), 90.0, 14.0, Color(1, 0.85, 0.2, za))
+		if carry == "log":
+			_label(Vector2(PILE_X, GY - 96.0 + sin(t * 4.0) * 4.0), "Larga aqui!", Color("ffd23f"))
+	# etiquetas por cima dos objetivos
+	if ph == 0:
+		for l in logs:
+			_label(Vector2(float(l["x"]), GY - 46.0 + sin(t * 5.0) * 3.0), "Tronco", Color.WHITE)
+		# golpes que faltam (por cima da árvore mais perto)
+		var tg := _target()
+		if String(tg.get("kind", "")) == "tree":
+			var tr: Dictionary = trees[int(tg["i"])]
+			var c := Vector2(float(tr["x"]), GY - 150.0)
+			draw_style_box(UiKit.sb(Color(0.2, 0.11, 0.04, 0.85), 16, Color("c8913f"), 2), Rect2(c.x - 64, c.y - 18, 128, 36))
+			for j in 3:
+				var hit := j < 3 - int(tr["hp"])
+				var pc := c + Vector2(-40 + j * 40, 0)
+				draw_circle(pc, 12.0, Color("ffd23f") if hit else Color(1, 1, 1, 0.25), true, -1.0, true)
+				if hit:
+					draw_line(pc + Vector2(-6, 0), pc + Vector2(-1, 5), Color("3a2210"), 3.0)
+					draw_line(pc + Vector2(-1, 5), pc + Vector2(7, -5), Color("3a2210"), 3.0)
+				else:
+					_icon("axe", pc, 18.0, Color(1, 1, 1, 0.7))
+	elif ph == 1:
+		if carry != "pitch":
+			_label(Vector2(POT_X, GY - 112.0 + sin(t * 4.0) * 3.0), "Pote de betume", Color.WHITE)
+		else:
+			_label(Vector2(pos.x, GY - 196.0), "Balde: %d/%d" % [pitch_left, PITCH_USES], Color("ffd23f"))
+		# barra de pintura de cada parte começada
+		for i in SECTIONS:
+			if coat[i] > 0.0 and coat[i] < 1.0 or (carry == "pitch" and _section_at(pos.x) == i and coat[i] < 1.0):
+				var c2 := Vector2(_section_cx(i), WALL_TOP - 44.0)
+				var br := Rect2(c2.x - 80, c2.y - 12, 160, 24)
+				draw_style_box(UiKit.sb(Color(0.2, 0.11, 0.04, 0.9), 12, Color("c8913f"), 2), br)
+				draw_style_box(UiKit.sb(Color("ffc21a"), 8), Rect2(br.position + Vector2(3, 3), Vector2((br.size.x - 6.0) * coat[i], br.size.y - 6.0)))
+				_out(Vector2(br.position.x, br.position.y + 18.0), "%d%%" % int(coat[i] * 100.0), 15, Color.WHITE, br.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	elif ph == 2:
+		if carry == "":
+			_label(Vector2(BENCH_X, GY - 100.0 + sin(t * 4.0) * 3.0), "Bancada: " + ("porta" if not door_done else "janela"), Color.WHITE)
+		elif carry == "door":
+			_label(Vector2(DOOR_X, DECKS[0] - 96.0), "A porta vai aqui", Color("ffd23f"))
+		elif carry == "window":
+			_label(Vector2(LADDER_X, GY - 60.0), "Escada da janela", Color("ffd23f"))
+	# seta amarela a saltar sobre o objetivo
 	var gx := _goal_x()
 	if gx >= 0.0 and absf(gx - pos.x) > 50.0:
 		var bob := sin(t * 5.0) * 6.0
 		var ay := GY - 150.0 + bob
-		if phase() == 1 and carry == "pitch":
+		if ph == 1 and carry == "pitch":
 			ay = BY - 260.0 + bob
-		elif phase() == 2 and carry == "window":
+		elif ph == 2 and carry == "window":
 			ay = ROOF_BOT - 60.0 + bob
-		draw_colored_polygon(PackedVector2Array([Vector2(gx - 16, ay), Vector2(gx + 16, ay), Vector2(gx, ay + 22)]), Color("ffd23f"))
-		draw_polyline(PackedVector2Array([Vector2(gx - 16, ay), Vector2(gx + 16, ay), Vector2(gx, ay + 22), Vector2(gx - 16, ay)]), Color("a5570a"), 2.0)
-	var tg := _target()
-	if not tg.is_empty() and String(tg["kind"]) != "drop":
-		var kp := pos + Vector2(0, -NOE_DRAW_H - 52.0 + sin(t * 6.0) * 3.0)
-		draw_style_box(UiKit.sb(Color("ffd23f"), 10, Color("a5570a"), 2), Rect2(kp.x - 16, kp.y, 32, 28))
-		draw_string(font, Vector2(kp.x - 16, kp.y + 21), "E", HORIZONTAL_ALIGNMENT_CENTER, 32, 18, Color("3a2210"))
+		elif ph == 0 and carry != "log" and logs.is_empty():
+			ay = GY - 300.0 + bob
+		var arrow := PackedVector2Array([Vector2(gx - 20, ay), Vector2(gx + 20, ay), Vector2(gx, ay + 28)])
+		draw_colored_polygon(arrow, Color("ffd23f"))
+		arrow.append(arrow[0])
+		draw_polyline(arrow, Color("a5570a"), 3.0)
+
+func _label(p: Vector2, s: String, col: Color) -> void:
+	var fs := 17
+	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 26.0
+	draw_style_box(UiKit.sb(Color(0.2, 0.11, 0.04, 0.85), 14, Color("c8913f"), 2), Rect2(p.x - w * 0.5, p.y - 16.0, w, 30.0))
+	draw_string(font, Vector2(p.x - w * 0.5, p.y + 5.0), s, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
+
+# Ícones desenhados (machado, mão, balde, pincel, porta, janela, tronco)
+func _icon(kind: String, c: Vector2, s: float, tint := Color.WHITE) -> void:
+	var k := s / 40.0
+	var wood := Color("8a5226") * tint
+	match kind:
+		"axe":
+			draw_line(c + Vector2(-14, 16) * k, c + Vector2(10, -14) * k, wood, 6.0 * k)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(2, -20) * k, c + Vector2(20, -14) * k, c + Vector2(18, 2) * k, c + Vector2(6, -6) * k]), Color("c9a36a") * tint)
+			draw_line(c + Vector2(20, -14) * k, c + Vector2(18, 2) * k, Color("f3dca8") * tint, 2.0 * k)
+		"hand":
+			var skin := Color("f2c79a") * tint
+			draw_circle(c + Vector2(0, 6) * k, 13.0 * k, skin, true, -1.0, true)
+			for j in 4:
+				draw_line(c + Vector2(-9 + j * 6, 0) * k, c + Vector2(-10 + j * 6.5, -18 + absf(j - 1.5) * 3.0) * k, skin, 6.0 * k)
+			draw_line(c + Vector2(10, 6) * k, c + Vector2(19, -3) * k, skin, 6.0 * k)
+		"bucket":
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -12) * k, c + Vector2(15, -12) * k, c + Vector2(11, 18) * k, c + Vector2(-11, 18) * k]), Color("b0643a") * tint)
+			draw_rect(Rect2(c + Vector2(-15, -14) * k, Vector2(30, 6) * k), Color("1d140d") * tint)
+			draw_arc(c + Vector2(0, -12) * k, 16.0 * k, PI, TAU, 12, wood, 2.5 * k)
+		"brush":
+			draw_line(c + Vector2(-14, 18) * k, c + Vector2(6, -6) * k, wood, 6.0 * k)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(2, -10) * k, c + Vector2(12, 0) * k, c + Vector2(22, -14) * k, c + Vector2(14, -22) * k]), Color("1d140d") * tint)
+			draw_circle(c + Vector2(20, -20) * k, 3.0 * k, Color("1d140d") * tint, true, -1.0, true)
+		"door":
+			draw_rect(Rect2(c + Vector2(-12, -18) * k, Vector2(24, 36) * k), Color("a86a35") * tint)
+			for j in 3:
+				draw_line(c + Vector2(-12 + j * 8, -18) * k, c + Vector2(-12 + j * 8, 18) * k, wood, 2.0 * k)
+			draw_rect(Rect2(c + Vector2(-12, -18) * k, Vector2(24, 36) * k), Color("4a2a12") * tint, false, 2.0 * k)
+		"window":
+			draw_rect(Rect2(c + Vector2(-20, -10) * k, Vector2(40, 20) * k), Color("ffe9a8") * tint)
+			for j in 4:
+				draw_rect(Rect2(c + Vector2(-18 + j * 11, -10) * k, Vector2(3, 20) * k), wood)
+			draw_rect(Rect2(c + Vector2(-20, -10) * k, Vector2(40, 20) * k), Color("4a2a12") * tint, false, 2.5 * k)
+		"log":
+			draw_rect(Rect2(c + Vector2(-20, -8) * k, Vector2(36, 16) * k), Color("8f5a2c") * tint)
+			_ell(c + Vector2(16, 0) * k, 5.0 * k, 8.0 * k, Color("e0b27a") * tint)
+
+# Botão de ação grande (canto inferior direito)
+func _draw_action_button() -> void:
+	if state != "play":
+		return
+	var info := _action_info()
+	var on: bool = info["on"]
+	var c := act_rect.get_center()
+	var r := ACT_SIZE * 0.42 * (1.0 - act_press * 0.08)
+	if on:
+		# anéis a pulsar: "carrega aqui!"
+		for j in 2:
+			var u := fposmod(t * 1.2 + j * 0.5, 1.0)
+			draw_arc(c, r + 6.0 + u * 26.0, 0.0, TAU, 48, Color(1, 0.85, 0.2, 0.6 * (1.0 - u)), 5.0, true)
+	draw_circle(c + Vector2(0, 5), r, Color(0, 0, 0, 0.3), true, -1.0, true)
+	draw_circle(c, r, Color("ffc21a") if on else Color(0.42, 0.33, 0.24, 0.8), true, -1.0, true)
+	draw_circle(c + Vector2(0, -r * 0.25), r * 0.7, Color(1, 1, 1, 0.18 if on else 0.06), true, -1.0, true)
+	draw_arc(c, r, 0.0, TAU, 48, Color("fff4dc") if on else Color(0.75, 0.68, 0.6, 0.8), 4.0, true)
+	_icon(String(info["icon"]), c + Vector2(0, -8), r * 0.95, Color.WHITE if on else Color(1, 1, 1, 0.55))
+	# nome da ação numa fita por baixo
+	var label: String = info["label"]
+	var fs := 19
+	var lw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 24.0
+	var lr := Rect2(c.x - lw * 0.5, c.y + r - 14.0, lw, 30.0)
+	draw_style_box(UiKit.sb(Color("e8392f") if on else Color(0.3, 0.22, 0.15, 0.9), 14, Color("fff4dc") if on else Color(0.6, 0.5, 0.4), 2), lr)
+	draw_string_outline(font, Vector2(lr.position.x, lr.position.y + 22.0), label, HORIZONTAL_ALIGNMENT_CENTER, lw, fs, 5, Color(0.3, 0.06, 0.03))
+	draw_string(font, Vector2(lr.position.x, lr.position.y + 22.0), label, HORIZONTAL_ALIGNMENT_CENTER, lw, fs, Color.WHITE if on else Color(1, 1, 1, 0.7))
+	# no PC: tecla E
+	if not Game.touch_controls:
+		var kr := Rect2(c.x + r - 22.0, c.y - r - 4.0, 34, 32)
+		draw_style_box(UiKit.sb(Color("fff4dc"), 8, Color("5a3216"), 3), kr)
+		draw_string(font, Vector2(kr.position.x, kr.position.y + 24.0), "E", HORIZONTAL_ALIGNMENT_CENTER, kr.size.x, 20, Color("3a2210"))
+	# dedo a ensinar, da primeira vez que cada ação aparece
+	if on and not taught.has(String(info["kind"])):
+		var tap := absf(sin(t * 4.0))
+		var fp := c + Vector2(r * 0.55, r * 0.55) + Vector2(18, 18) * tap
+		draw_circle(c + Vector2(r * 0.3, r * 0.3), 10.0 + (1.0 - tap) * 8.0, Color(1, 1, 1, 0.5 * (1.0 - tap)), true, -1.0, true)
+		draw_colored_polygon(PackedVector2Array([fp + Vector2(-12, -12), fp + Vector2(-4, -16), fp + Vector2(20, 8), fp + Vector2(14, 22), fp + Vector2(0, 22), fp + Vector2(-8, 8)]), Color("fff4dc"))
+		draw_polyline(PackedVector2Array([fp + Vector2(-12, -12), fp + Vector2(-4, -16), fp + Vector2(20, 8), fp + Vector2(14, 22), fp + Vector2(0, 22), fp + Vector2(-8, 8), fp + Vector2(-12, -12)]), Color("5a3216"), 2.5, true)
+		var tl := "Toca aqui!" if Game.touch_controls else "Carrega E!"
+		_out(Vector2(c.x - 150.0, c.y - r - 22.0), tl, 20, Color("ffd23f"), 300.0, HORIZONTAL_ALIGNMENT_CENTER)
+	elif not on and info.has("hint"):
+		var hs: String = info["hint"]
+		var hw := font.get_string_size(hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 24.0
+		var hr := Rect2(minf(c.x - hw * 0.5, safe.end.x - hw - 8.0), c.y - r - 46.0, hw, 30.0)
+		draw_style_box(UiKit.sb(Color(0.2, 0.11, 0.04, 0.85), 14, Color("c8913f"), 2), hr)
+		draw_string(font, Vector2(hr.position.x, hr.position.y + 21.0), hs, HORIZONTAL_ALIGNMENT_CENTER, hw, 16, Color(1, 0.95, 0.8))
+
+# Passos da fase (① → ② → ③ → ④) + instrução em frase
+func _draw_steps(top: float) -> void:
+	if state != "play":
+		return
+	var ph := mini(phase(), 2)
+	var names: Array = STEPS[ph]
+	var cur := _step()
+	var fs := 15
+	var ws: Array[float] = []
+	var total := 0.0
+	for s in names:
+		var w := font.get_string_size(String(s), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 44.0
+		ws.append(w)
+		total += w + 22.0
+	total -= 22.0
+	var x := view_w * 0.5 - total * 0.5
+	for i in names.size():
+		var done := i < cur
+		var now := i == cur
+		var r := Rect2(x, top, ws[i], 32.0)
+		var bg := Color("ffc21a") if now else (Color("3fa84a") if done else Color(0.2, 0.11, 0.04, 0.8))
+		if now:
+			draw_style_box(UiKit.sb(Color(1, 0.9, 0.3, 0.35 + 0.25 * sin(t * 6.0)), 18, Color.TRANSPARENT, 0), r.grow(5.0))
+		draw_style_box(UiKit.sb(bg, 16, Color("fff4dc") if now else Color("c8913f"), 2), r)
+		draw_circle(Vector2(r.position.x + 16, r.get_center().y), 11.0, Color(1, 1, 1, 0.9), true, -1.0, true)
+		if done:
+			draw_line(Vector2(r.position.x + 10, r.get_center().y), Vector2(r.position.x + 15, r.get_center().y + 5), Color("2a7a32"), 3.0)
+			draw_line(Vector2(r.position.x + 15, r.get_center().y + 5), Vector2(r.position.x + 23, r.get_center().y - 5), Color("2a7a32"), 3.0)
+		else:
+			draw_string(font, Vector2(r.position.x + 5, r.get_center().y + 6), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 22, 15, Color("3a2210"))
+		draw_string(font, Vector2(r.position.x + 30, r.get_center().y + 6), String(names[i]), HORIZONTAL_ALIGNMENT_CENTER, ws[i] - 36.0, fs, Color("3a2210") if now else Color.WHITE)
+		if i < names.size() - 1:
+			var ax := r.end.x + 5.0
+			var ay := r.get_center().y
+			draw_colored_polygon(PackedVector2Array([Vector2(ax, ay - 7), Vector2(ax + 12, ay), Vector2(ax, ay + 7)]), Color("ffd23f"))
+		x += ws[i] + 22.0
+	# instrução clara
+	var ins := _instruction()
+	_out(Vector2(0, top + 60.0), ins, 19, Color("fff4dc"), view_w, HORIZONTAL_ALIGNMENT_CENTER)
 
 # ---- final: a luz de Deus sobre a Arca acabada + Génesis 6:22 ----
 func _draw_final() -> void:
@@ -1226,7 +1514,8 @@ func _draw_hud() -> void:
 	if fr > 0.0:
 		draw_style_box(UiKit.sb(Color("ffc21a"), 7), Rect2(bar.position + Vector2(3, 3), Vector2((bar.size.x - 6.0) * clampf(fr, 0.0, 1.0), bar.size.y - 6.0)))
 	_out(Vector2(bar.end.x + 8.0, top + 57.0), "%d/%d" % [val, goal], 20, Color("ffd54a"))
-	_out(Vector2(px + 18.0, top + 88.0), String(P["ref"]), 14, Color(1, 0.92, 0.7), pw - 36.0)
+	# passos ① → ④ e instrução em frase, por baixo do HUD
+	_draw_steps(top + 92.0)
 	# seta na borda do ecrã quando o objetivo está fora de vista
 	if state == "play":
 		var gx := _goal_x()
