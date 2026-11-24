@@ -658,6 +658,14 @@ func draw_animal(i: int, xf: Transform2D, sc: float, moving := false) -> void:
 	AnimalArt.draw(self, ark_xf * xf, tex[i], ts.y, t, i, moving, float(i) * 1.3)
 	draw_set_transform_matrix(ark_xf)
 
+# Texturas guardadas em cache: carregar com load() dentro do _draw() faz a imagem
+# ser libertada e recriada a cada frame, e no renderizador Compatibility aparece BRANCA.
+var _tex_cache := {}
+func _tex(path: String) -> Texture2D:
+	if not _tex_cache.has(path):
+		_tex_cache[path] = load(path)
+	return _tex_cache[path]
+
 func star(p: Vector2, s: float, col: Color) -> void:
 	var r := s * 0.35
 	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(r, -r), p + Vector2(s, 0), p + Vector2(r, r), p + Vector2(0, s), p + Vector2(-r, r), p + Vector2(-s, 0), p + Vector2(-r, -r)]), col)
@@ -771,7 +779,7 @@ func _draw() -> void:
 		draw_circle(Vector2(480, 150), r, Color(1, 0.75, 0.3, 0.06))
 	draw_rect(Rect2(473, 140, 14, 18), Color("ffcf5a"))
 	# caixa com o próximo animal
-	var crate: Texture2D = load(REF % "crate")
+	var crate: Texture2D = _tex(REF % "crate")
 	draw_texture_rect(crate, Rect2(CX - 32, GY - 34, 64, 36), false)
 	if cur != -1:
 		var hop := absf(sin(t * 3.0))
@@ -839,20 +847,20 @@ func _draw() -> void:
 		_out(Vector2(82, top + 31), "Nível 3", 19, Color("ffd54a"))
 		draw_texture_rect(UiKit.icon("pin", 16), Rect2(80, top + 37, 14, 16), false)
 		_out(Vector2(97, top + 52), "Arca", 15, Color.WHITE)
-		draw_texture_rect(load(Game.noe_portrait()), Rect2(4, top, 72, 72), false)
+		draw_texture_rect(_tex(Game.noe_portrait()), Rect2(4, top, 72, 72), false)
 		_wood(Rect2(214, top + 8, 286, 50))
-		draw_texture_rect(load(REF % "paw"), Rect2(206, top + 1, 64, 64), false)
+		draw_texture_rect(_tex(REF % "paw"), Rect2(206, top + 1, 64, 64), false)
 		_out(Vector2(268, top + 29), "Espécies", 14, Color.WHITE)
 		_out(Vector2(268, top + 53), "%d/%d" % [score, total], 22, Color("ffd54a"))
 		_out(Vector2(372, top + 42), "Fase %d/3" % (phase + 1), 19, Color.WHITE)
 		var low := time_left < 10.0 and score < total
 		var blink := low and fmod(t, 1.0) < 0.5
 		_wood(Rect2(514, top + 10, 120, 46))
-		draw_texture_rect(load(REF % "clock"), Rect2(516, top + 13, 40, 40), false)
+		draw_texture_rect(_tex(REF % "clock"), Rect2(516, top + 13, 40, 40), false)
 		_out(Vector2(562, top + 42), fmt(time_left), 21, Color("ff8a8a") if blink else Color.WHITE)
 		if sign_t > 0.0 and state == "play":
 			var a2 := clampf(minf(sign_t, 6.0 - sign_t) * 3.0, 0.0, 1.0)
-			draw_texture_rect(load(REF % "sign"), Rect2(6 - (1.0 - a2) * 40.0, 84, 220, 78), false, Color(1, 1, 1, a2))
+			draw_texture_rect(_tex(REF % "sign"), Rect2(6 - (1.0 - a2) * 40.0, 84, 220, 78), false, Color(1, 1, 1, a2))
 		if state != "win" and (mt > 0.0 or score == total):
 			var w := minf(font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 52.0, 600.0)
 			var r := Rect2(480.0 - w * 0.5, 486, w, 42)
