@@ -9,6 +9,7 @@ extends Control
 
 const MIN_TIME := 2.8
 const TO_LOAD := [
+	"res://cenas/historia.tscn",
 	"res://cenas/main_menu.tscn",
 	"res://cenas/select_level.tscn",
 	"res://cenas/options_menu.tscn",
@@ -116,7 +117,7 @@ func _finish() -> void:
 			Game.preloaded[p] = res
 	Game.sfx("win")
 	await get_tree().create_timer(0.5).timeout
-	Game.go(Game.MAIN_MENU)
+	Game.go("res://cenas/historia.tscn")  # história de abertura (pode ser pulada)
 
 func _draw() -> void:
 	var W := size.x

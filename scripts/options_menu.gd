@@ -79,6 +79,9 @@ func _ready() -> void:
 		Game.save_settings()
 		Game.go("res://cenas/traje.tscn"), "purple", "star", Vector2(0, 54), 20)
 	jogo.add_child(tb)
+	som.add_child(UiKit.button("Ver a história", func():
+		Game.save_settings()
+		Game.go("res://cenas/historia.tscn"), "secondary", "play", Vector2(0, 54), 20))
 
 	var back := UiKit.button("Guardar e voltar", _back, "primary", "check", Vector2(0, 62), 24)
 	v.add_child(back)
