@@ -11,9 +11,7 @@ var vol_label: Label
 func _ready() -> void:
 	Game.music("menu")
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var bg := Scenery.new()
-	bg.dim = 0.5
-	add_child(bg)
+	add_child(Backdrop.new())
 
 	var cc := CenterContainer.new()
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -23,7 +21,7 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 16)
 	box.add_child(v)
-	v.add_child(UiKit.label("OPÇÕES", 46, UiKit.GOLD, 900, 12))
+	v.add_child(UiKit.label("OPÇÕES", 48, Color("ffcf3a"), 900, 14, Color("3a1e0a")))
 
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 40)

@@ -86,30 +86,39 @@ static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts :
 	# Se existirem sprites ilustrados do Noé (formato Valente), usa-os.
 	var spr = ActorFrames.noe()
 	if spr != null:
+		var moving: bool = opts.get("moving", false)
+		var sleeping: bool = opts.get("sleep", false)
 		var anim := "idle"
 		if opts.get("cheer", false) or opts.get("wave", false):
 			anim = "celeb"
 		elif float(opts.get("air", 0.0)) > 0.0:
 			anim = "jump"
-		elif opts.get("moving", false):
-			anim = "run"
 		elif opts.get("carry", false):
-			anim = "celeb"
-		# Animações que ainda não têm frames próprios são feitas a partir do
-		# idle com movimento (balançar, esticar, saltitar), à volta dos pés.
+			anim = "carry" if moving and spr.has("carry") else ("carry_idle" if spr.has("carry_idle") else "celeb")
+		elif moving:
+			anim = "run"
+		elif sleeping and spr.has("sleep"):
+			anim = "sleep"
+		elif spr.has("blink") and fmod(t + 0.37, 3.7) < 0.14:
+			anim = "blink"
+		# movimento extra por transformação (à volta dos pés)
 		var w: float = opts.get("walk", t * 11.0)
 		var ax := Transform2D(0.0, Vector2(1.0, 1.0 + sin(t * 2.2) * 0.012), 0.0, Vector2.ZERO)  # respirar
-		if anim == "run" and not spr.has("run"):
-			var b := absf(sin(w))
-			ax = Transform2D(sin(w) * 0.06, Vector2(1.0 + (1.0 - b) * 0.025, 1.0 - (1.0 - b) * 0.03), 0.0, Vector2(0, -b * 6.0))
-		elif anim == "jump" and not spr.has("jump"):
-			var vy: float = opts.get("vy", 0.0)
-			var st := clampf(-vy / 900.0, -1.0, 1.0)
-			ax = Transform2D(0.08 * st, Vector2(1.0 - st * 0.06, 1.0 + st * 0.08), 0.0, Vector2.ZERO)
-		elif anim == "celeb" and not spr.has("celeb"):
-			var hp := absf(sin(t * 6.0))
-			ax = Transform2D(sin(t * 6.0) * 0.05, Vector2(1.0 - hp * 0.02, 1.0 + hp * 0.03), 0.0, Vector2(0, -hp * 10.0))
-		ActorFrames.draw(ci, xf * ax, h, ActorFrames.frame(spr, anim, t, float(opts.get("vy", 0.0))), opts.get("mod", Color.WHITE))
+		match anim:
+			"run", "carry":
+				ax = Transform2D(sin(w) * (0.025 if spr.has("run") else 0.06), Vector2.ONE, 0.0, Vector2(0, 0 if spr.has("run") else -absf(sin(w)) * 6.0))
+			"jump":
+				var st := clampf(-float(opts.get("vy", 0.0)) / 900.0, -1.0, 1.0)
+				ax = Transform2D(0.05 * st, Vector2(1.0 - st * 0.05, 1.0 + st * 0.07), 0.0, Vector2.ZERO)
+			"celeb":
+				var hp := absf(sin(t * 6.0))
+				ax = Transform2D(sin(t * 6.0) * 0.04, Vector2(1.0 - hp * 0.02, 1.0 + hp * 0.03), 0.0, Vector2(0, -hp * 10.0))
+			"sleep":
+				ax = Transform2D(sin(t * 0.9) * 0.015, Vector2(1.0 + sin(t * 1.4) * 0.012, 1.0 + sin(t * 1.4) * 0.025), 0.0, Vector2.ZERO)
+		var mod: Color = opts.get("mod", Color.WHITE)
+		ActorFrames.draw(ci, xf * ax, h, ActorFrames.frame(spr, anim, t, float(opts.get("vy", 0.0))), mod)
+		if anim == "sleep":
+			_zzz(ci, xf, h, t, mod.a)
 		return
 	_begin(ci, xf, h, 100.0, opts.get("mod", Color.WHITE))
 	var moving: bool = opts.get("moving", false)
@@ -257,6 +266,27 @@ static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts :
 		_ell(hand + Vector2(-1.5, 0), 4.6, 3.0, red_l, true)  # punho da manga
 		_circ(hand, 4.0, skin)
 
+static func _zzz(ci: CanvasItem, xf: Transform2D, h: float, t: float, alpha: float) -> void:
+	var s := h / ActorFrames.BODY_H
+	var head := Vector2((180.0 - ActorFrames.FRAME_W * 0.5) * s, (40.0 - ActorFrames.FOOT_Y) * s)
+	var base := xf * head
+	var k := absf(xf.get_scale().y)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+	var f := UiKit.font(900)
+	for i in 3:
+		var u := fposmod(t * 0.45 + i / 3.0, 1.0)
+		var p := base + Vector2(10.0 + u * 26.0 + sin(t * 2.0 + i) * 4.0, -u * 46.0) * k
+		var fs := int((12.0 + u * 12.0) * k)
+		var a := sin(u * PI) * alpha
+		ci.draw_string_outline(f, p, "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, maxi(2, fs / 4), Color(0.1, 0.15, 0.35, a))
+		ci.draw_string(f, p, "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a))
+
+# Posição da palma do Noé a carregar (em relação aos pés). Sem sprites: por cima da cabeça.
+static func noe_palm(h: float) -> Vector2:
+	if ActorFrames.noe() != null:
+		return ActorFrames.palm_offset(h)
+	return Vector2(0, -h + 4.0)
+
 # =====================================================================
 # PESSOA QUE ZOMBA (inimigo)
 # look: índice em LOOKS. opts: walk, moving, laugh (0..1), mod
@@ -265,8 +295,12 @@ static func draw_person(ci: CanvasItem, xf: Transform2D, h: float, t: float, loo
 	# Se existirem sprites ilustrados dos zombadores, usa-os.
 	var spr = ActorFrames.person(look_i)
 	if spr != null:
+		var ph: float = opts.get("ph", 0.0)
 		var anim := "laugh" if spr.has("laugh") else ("run" if opts.get("moving", false) else "idle")
-		ActorFrames.draw(ci, xf, h, ActorFrames.frame(spr, anim, t + float(opts.get("ph", 0.0))), opts.get("mod", Color.WHITE))
+		# a rir: o corpo treme, salta e balança (gargalhada)
+		var sh := absf(sin(t * 13.0 + ph))
+		var lx := Transform2D(sin(t * 9.0 + ph) * 0.05, Vector2(1.0 + sh * 0.02, 1.0 - sh * 0.035), 0.0, Vector2(sin(t * 26.0 + ph) * 1.2, -sh * 4.0))
+		ActorFrames.draw(ci, xf * lx, h, ActorFrames.frame(spr, anim, t + ph), opts.get("mod", Color.WHITE))
 		return
 	_begin(ci, xf, h, 100.0, opts.get("mod", Color.WHITE))
 	var L: Dictionary = LOOKS[posmod(look_i, LOOKS.size())]

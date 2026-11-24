@@ -712,7 +712,10 @@ func _draw() -> void:
 		var sw := sin(t * 10.0) * 0.15 if moving else sin(t * 2.0) * 0.05
 		var c := cos(sw)
 		var s2 := sin(sw)
-		draw_animal(carry, Transform2D(Vector2(c, s2), Vector2(-s2, c), Vector2(pos.x, pos.y - ns.y - nb + 4.0)), 0.55)
+		# o animal vai na palma da mão do Noé (braço levantado)
+		var palm := CharacterArt.noe_palm(92.0)
+		palm.x *= last_fl
+		draw_animal(carry, Transform2D(Vector2(c, s2), Vector2(-s2, c), pos - Vector2(0, nb * 0.3) + palm + Vector2(0, 4)), 0.45)
 	for p in parts:
 		var a: float = clampf(p["l"], 0.0, 1.0)
 		var col: Color = p["c"]

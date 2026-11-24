@@ -56,7 +56,7 @@ static func sb(bg: Color, radius := 16, border := Color.TRANSPARENT, bw := 0, sh
 
 # Botão "3D": a borda de baixo mais grossa dá relevo; ao carregar, afunda.
 static func _btn_box(bg: Color, edge: Color, pressed := false) -> StyleBoxFlat:
-	var s := sb(bg, 18, edge, 3, 0 if pressed else 6, Vector2(0, 3))
+	var s := sb(bg, 30, edge, 3, 0 if pressed else 6, Vector2(0, 3))
 	s.border_width_bottom = 3 if pressed else 7
 	s.content_margin_left = 22
 	s.content_margin_right = 22
@@ -66,7 +66,7 @@ static func _btn_box(bg: Color, edge: Color, pressed := false) -> StyleBoxFlat:
 
 # Card de painel (madeira escura translúcida com moldura dourada)
 static func card(radius := 24) -> StyleBoxFlat:
-	var s := sb(Color(0.13, 0.08, 0.04, 0.94), radius, GOLD_DARK, 3, 22, Vector2(0, 10))
+	var s := sb(Color(0.42, 0.25, 0.11, 0.97), radius, Color("c8913f"), 4, 22, Vector2(0, 10))
 	s.content_margin_left = 36
 	s.content_margin_right = 36
 	s.content_margin_top = 28
@@ -113,17 +113,22 @@ static func make_theme() -> Theme:
 	return th
 
 static func _variant_colors(variant: String) -> Array:
+	# [normal, hover, pressed, borda, texto] – cores dos botões da ilustração do menu
 	match variant:
 		"primary":
-			return [GOLD, Color("ffd978"), Color("f0b431"), GOLD_DARK, INK]
+			return [Color("ffc21a"), Color("ffd54a"), Color("f0b000"), Color("b97700"), Color("4a2608")]
 		"green":
 			return [Color("4cb85a"), Color("62cc70"), Color("3fa34d"), Color("23692c"), Color.WHITE]
 		"danger":
-			return [DANGER, Color("e86b67"), Color("c44440"), Color("7e2422"), Color.WHITE]
+			return [Color("e8392f"), Color("f2554b"), Color("cf2c23"), Color("8e1c16"), Color.WHITE]
+		"purple":
+			return [Color("9b4bd6"), Color("ad62e6"), Color("8a3dc4"), Color("5a2488"), Color.WHITE]
+		"orange":
+			return [Color("ff9a1f"), Color("ffad45"), Color("f08a10"), Color("b45a00"), Color.WHITE]
 		"ghost":
-			return [Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.18), Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.25), CREAM]
-		_:
-			return [Color("8a5a2a"), Color("a36c35"), Color("74481f"), Color("3e230f"), CREAM]
+			return [Color("8a5226"), Color("a0612f"), Color("74431d"), Color("3e230f"), CREAM]
+		_:  # secondary = azul
+			return [Color("2f8ff0"), Color("49a3ff"), Color("2479d4"), Color("18539a"), Color.WHITE]
 
 static func _apply_button_styles(target: Object, type_name: String, variant: String) -> void:
 	var c := _variant_colors(variant)
@@ -163,9 +168,14 @@ static func button(text: String, cb: Callable, variant := "secondary", icon_name
 		b.icon = icon(icon_name, int(fs * 1.15))
 		b.add_theme_constant_override("h_separation", 12)
 	if variant == "primary":
-		b.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.35))
-		b.add_theme_constant_override("outline_size", 2)
+		b.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.45))
+		b.add_theme_constant_override("outline_size", 3)
+	else:
+		b.add_theme_color_override("font_outline_color", Color(0.12, 0.05, 0.02, 0.85))
+		b.add_theme_constant_override("outline_size", 6)
 	_animate_button(b)
+	if min_size.x > min_size.y * 1.6 or min_size.x == 0:
+		add_shine(b, 2.6, 26.0, 26.0)
 	b.pressed.connect(func():
 		Game.sfx("click")
 		cb.call())
@@ -183,6 +193,26 @@ static func icon_button(icon_name: String, cb: Callable, variant := "secondary",
 		s.content_margin_right = 8
 		b.add_theme_stylebox_override(k, s)
 	return b
+
+# Brilho que atravessa o controlo de vez em quando (botões e cards).
+static func add_shine(c: Control, every := 2.6, width := 26.0, margin := 0.0) -> void:
+	c.clip_contents = true
+	var sh := ColorRect.new()
+	sh.color = Color(1, 1, 1, 0.30)
+	sh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sh.size = Vector2(width, 400)
+	sh.rotation = 0.4
+	sh.position = Vector2(-200, -150)
+	c.add_child(sh)
+	c.tree_entered.connect(func():
+		if c.has_meta("shine_on"):
+			return
+		c.set_meta("shine_on", true)
+		var tw := sh.create_tween().set_loops()
+		tw.tween_interval(randf_range(0.2, every))
+		tw.tween_callback(func(): sh.position = Vector2(margin - (120.0 if margin == 0.0 else 0.0), -150))
+		tw.tween_property(sh, "position:x", maxf(c.size.x, c.custom_minimum_size.x) - margin - width + (80.0 if margin == 0.0 else -60.0), 0.75).set_trans(Tween.TRANS_SINE)
+		tw.tween_interval(every))
 
 static func _animate_button(b: Button) -> void:
 	b.resized.connect(func(): b.pivot_offset = b.size * 0.5)

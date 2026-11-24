@@ -233,6 +233,8 @@ var coins: Array = []             # moedas no mundo {"p": Vector2, "got": bool}
 var coin_count := 0
 var sign_t := 0.0                 # placa "Ajuda Noé..." no início
 var trail: Array = []             # caminho do Noé (os animais resgatados seguem-no)
+var idle_t := 0.0                 # tempo parado (depois de 5 s, o Noé adormece)
+const MOCKS := ["HA HA HA!", "Um barco sem mar?!", "Chuva? Que piada!", "Olha o velho Noé!", "Onde está a água?", "HI HI HI!"]
 const REF := "res://assets/ui/ref/%s.png"   # peças recortadas da ilustração oficial
 var msg := ""
 var mt := 0.0
@@ -579,6 +581,10 @@ func _update_play(delta: float) -> void:
 	_update_movers(delta)
 	invuln = maxf(0.0, invuln - delta)
 	_move_player(delta)
+	if Input.get_axis("move_left", "move_right") != 0.0 or not on_ground or Input.is_action_pressed("jump"):
+		idle_t = 0.0
+	else:
+		idle_t += delta
 	trail.push_front({"p": pos, "f": face})
 	if trail.size() > 260:
 		trail.pop_back()
@@ -1389,13 +1395,19 @@ func draw_laugher(e: Dictionary) -> void:
 	var xf := cur_base * Transform2D(0.0, Vector2(fl, 1.0), 0.0, Vector2(ex, ey))
 	CharacterArt.draw_person(self, xf, ENEMY_DRAW_H, t, int(e.get("look", 0)), {"moving": state == "play", "walk": t * 8.0 + ph, "ph": ph})
 	draw_set_transform_matrix(cur_base)
-	# balão "HA HA HA!" de vez em quando
-	var cyc := fposmod(t * 0.6 + ph, 3.0)
-	if cyc < 1.1:
-		var a := clampf(minf(cyc * 5.0, (1.1 - cyc) * 5.0), 0.0, 1.0)
-		var p := Vector2(ex - 60.0, ey - 106.0 - cyc * 10.0 + sin(t * 16.0 + ph) * 2.0)
-		draw_string_outline(font, p, "HA HA HA!", HORIZONTAL_ALIGNMENT_CENTER, 120.0, 16, 6, Color(0.2, 0.1, 0.05, a))
-		draw_string(font, p, "HA HA HA!", HORIZONTAL_ALIGNMENT_CENTER, 120.0, 16, Color(1, 0.93, 0.6, a))
+	# balão de fala a gozar com o Noé (frases variadas)
+	var cyc := fposmod(t * 0.45 + ph, 3.2)
+	if cyc < 1.8:
+		var a := clampf(minf(cyc * 6.0, (1.8 - cyc) * 6.0), 0.0, 1.0)
+		var line: String = MOCKS[int((t * 0.45 + ph) / 3.2 + ph * 7.0) % MOCKS.size()]
+		var fs := 15
+		var tw := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 22.0
+		var by := ey - ENEMY_DRAW_H - 46.0 + sin(t * 3.0 + ph) * 3.0
+		var br := Rect2(ex - tw * 0.5, by, tw, 30.0)
+		draw_style_box(UiKit.sb(Color(1, 1, 1, 0.95 * a), 14, Color(0.25, 0.14, 0.05, a), 2), br)  # alfa animado: sem cache
+		draw_colored_polygon(PackedVector2Array([Vector2(ex - 8.0, br.end.y - 1.0), Vector2(ex + 8.0, br.end.y - 1.0), Vector2(ex + fl * 4.0, br.end.y + 10.0)]), Color(1, 1, 1, 0.95 * a))
+		var tc := Color(0.75, 0.18, 0.1, a) if line.begins_with("H") else Color(0.25, 0.14, 0.05, a)
+		draw_string(font, Vector2(br.position.x, br.position.y + 21.0), line, HORIZONTAL_ALIGNMENT_CENTER, tw, fs, tc)
 
 # Animais já resgatados a seguir o Noé até à Arca
 func draw_followers() -> void:
@@ -1473,6 +1485,8 @@ func draw_noe() -> void:
 		opts["blink"] = true
 	if state == "win":
 		opts["cheer"] = true
+	if idle_t > 5.0 and state == "play":
+		opts["sleep"] = true
 	CharacterArt.draw_noe(self, xf, NOE_DRAW_H, t, opts)
 	draw_set_transform_matrix(cur_base)
 	# estrelinhas a girar sobre a cabeça do Noé caído

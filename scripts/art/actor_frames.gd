@@ -23,8 +23,10 @@ const FRAME_H := 272.0
 const FOOT_Y := 268.0        # linha dos pés dentro do frame
 const BODY_H := 250.0        # altura aproximada da personagem dentro do frame
 
-const ANIMS := {"run": 8, "jump": 8, "celeb": 8, "laugh": 8}
-const FPS := {"idle": 5.0, "run": 14.0, "celeb": 7.0, "laugh": 9.0}
+const ANIMS := {"run": 8, "jump": 8, "celeb": 8, "laugh": 8, "carry": 8, "blink": 1, "sleep": 1, "carry_idle": 1}
+const FPS := {"idle": 5.0, "run": 13.0, "celeb": 9.0, "laugh": 9.0, "carry": 12.0}
+# palma da mão no frame "carry" (onde pousa o animal no Nível 2) – ver tools/gerar_animacoes.py
+const CARRY_PALM := Vector2(86.8, 47.6)
 
 static var _cache := {}
 
@@ -38,7 +40,7 @@ static func get_actor(dir: String) -> Variant:
 		for a in ANIMS:
 			var arr: Array = []
 			for i in ANIMS[a]:
-				var p := "%s%s_%d.png" % [dir, a, i]
+				var p := ("%s%s.png" % [dir, a]) if ANIMS[a] == 1 else ("%s%s_%d.png" % [dir, a, i])
 				if ResourceLoader.exists(p):
 					arr.append(load(p))
 			if not arr.is_empty():
@@ -73,3 +75,8 @@ static func draw(ci: CanvasItem, xf: Transform2D, h: float, tex: Texture2D, mod 
 	var s := h / BODY_H
 	ci.draw_set_transform_matrix(xf)
 	ci.draw_texture_rect(tex, Rect2(-FRAME_W * 0.5 * s, -FOOT_Y * s, FRAME_W * s, FRAME_H * s), false, mod)
+
+# Posição da palma (em relação aos pés) para uma personagem com altura h.
+static func palm_offset(h: float) -> Vector2:
+	var s := h / BODY_H
+	return Vector2((CARRY_PALM.x - FRAME_W * 0.5) * s, (CARRY_PALM.y - FOOT_Y) * s)
