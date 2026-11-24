@@ -106,7 +106,9 @@ static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts :
 		var ax := Transform2D(0.0, Vector2(1.0, 1.0 + sin(t * 2.2) * 0.012), 0.0, Vector2.ZERO)  # respirar
 		match anim:
 			"run", "carry":
-				ax = Transform2D(sin(w) * (0.025 if spr.has("run") else 0.06), Vector2.ONE, 0.0, Vector2(0, 0 if spr.has("run") else -absf(sin(w)) * 6.0))
+				# corpo inclinado para a frente, na direção em que anda (o flip do xf trata da esquerda)
+				var lean: float = opts.get("lean", 0.10)
+				ax = Transform2D(lean + sin(w) * 0.02, Vector2.ONE, 0.0, Vector2(0, 0 if spr.has("run") else -absf(sin(w)) * 6.0))
 			"jump":
 				var st := clampf(-float(opts.get("vy", 0.0)) / 900.0, -1.0, 1.0)
 				ax = Transform2D(0.05 * st, Vector2(1.0 - st * 0.05, 1.0 + st * 0.07), 0.0, Vector2.ZERO)
@@ -299,7 +301,8 @@ static func draw_person(ci: CanvasItem, xf: Transform2D, h: float, t: float, loo
 		var anim := "laugh" if spr.has("laugh") else ("run" if opts.get("moving", false) else "idle")
 		# a rir: o corpo treme, salta e balança (gargalhada)
 		var sh := absf(sin(t * 13.0 + ph))
-		var lx := Transform2D(sin(t * 9.0 + ph) * 0.05, Vector2(1.0 + sh * 0.02, 1.0 - sh * 0.035), 0.0, Vector2(sin(t * 26.0 + ph) * 1.2, -sh * 4.0))
+		# inclina-se para trás a gargalhar (o braço aberto aponta para o Noé)
+		var lx := Transform2D(0.07 + sin(t * 9.0 + ph) * 0.05, Vector2(1.0 + sh * 0.02, 1.0 - sh * 0.035), 0.0, Vector2(sin(t * 26.0 + ph) * 1.2, -sh * 4.0))
 		ActorFrames.draw(ci, xf * lx, h, ActorFrames.frame(spr, anim, t + ph), opts.get("mod", Color.WHITE))
 		return
 	_begin(ci, xf, h, 100.0, opts.get("mod", Color.WHITE))

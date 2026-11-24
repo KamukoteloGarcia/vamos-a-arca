@@ -28,6 +28,9 @@ FOOT_L_X = (95, 300)
 FOOT_R_X = (395, 622)
 ARM_POLY = [(0, 228), (322, 238), (342, 300), (287, 395), (263, 470), (252, 507), (118, 507), (0, 425)]
 SHOULDER = (312, 322)
+# braço do cajado (manga, mão e cajado) e o seu ombro
+ARM_R_POLY = [(578, 318), (650, 296), (700, 0), (900, 0), (900, 856), (632, 856), (638, 700), (655, 540), (652, 420), (600, 410)]
+SHOULDER_R = (600, 340)
 PALM = (78, 292)                     # onde pousa o animal (palma da mão)
 EYES = [(433, 118, 483, 172), (503, 112, 552, 168)]
 MOUTH = (445, 200, 525, 255)
@@ -81,12 +84,15 @@ def split(a):
     m = Image.new("L", (W, H), 0)
     ImageDraw.Draw(m).polygon(ARM_POLY, fill=255)
     arm = np.array(m) > 0
+    m2 = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(m2).polygon(ARM_R_POLY, fill=255)
+    arm_r = (np.array(m2) > 0) & ~(feet & (left | right))
 
     def take(mask):
         p = a.copy()
         p[..., 3] *= mask
         return p
-    return (take(~(feet & (left | right)) & ~arm), take(arm), take(feet & left), take(feet & right))
+    return (take(~(feet & (left | right)) & ~arm & ~arm_r), take(arm), take(arm_r), take(feet & left), take(feet & right))
 
 
 def close_eyes(a):
@@ -109,7 +115,7 @@ def layer(arr, dx=0.0, dy=0.0, rot=0.0, pivot=(0, 0)):
     return out
 
 
-def compose(parts, size, body_dy=0.0, arm_rot=0.0, joint=None):
+def compose(parts, size, body_dy=0.0, arm_rot=0.0, joint=None, arm_r_rot=0.0):
     out = Image.new("RGBA", size, (0, 0, 0, 0))
     fl, fr = parts["fl"], parts["fr"]
     out = Image.alpha_composite(out, layer(fr[0], fr[1], fr[2]))
@@ -120,6 +126,8 @@ def compose(parts, size, body_dy=0.0, arm_rot=0.0, joint=None):
         j = Image.new("RGBA", size, (0, 0, 0, 0))
         ImageDraw.Draw(j).ellipse((piv[0] - 46, piv[1] - 40, piv[0] + 40, piv[1] + 48), fill=joint)
         out = Image.alpha_composite(out, j)
+    piv_r = (SHOULDER_R[0], SHOULDER_R[1] + body_dy)
+    out = Image.alpha_composite(out, layer(parts["arm_r"], 0, body_dy, arm_r_rot, piv_r))
     out = Image.alpha_composite(out, layer(parts["body"], 0, body_dy))
     return out
 
@@ -147,52 +155,58 @@ def palm_after(rot, body_dy=0.0):
     return SHOULDER[0] + nx, SHOULDER[1] + ny + body_dy
 
 
+def walk_pose(i, stride=110, lift=80):
+    """Um pé SEMPRE no ar (fase desfasada meio passo); braços ao contrário das pernas."""
+    p = (i + 0.5) / 8 * math.tau
+    lx, ly = -math.cos(p) * stride, -max(0.0, math.sin(p)) * lift
+    rx, ry = math.cos(p) * stride, -max(0.0, -math.sin(p)) * lift
+    bob = -abs(math.sin(p)) * 14 + 6
+    return p, lx, ly, rx, ry, bob
+
+
 def frames_for(a, outdir, noe=True):
     os.makedirs(outdir, exist_ok=True)
     H, W = a.shape[:2]
     size = (W, H)
-    body, arm, fl, fr = split(a)
+    body, arm, arm_r, fl, fr = split(a)
     joint = tuple(int(c) for c in a[SHOULDER[1] + 30, SHOULDER[0] - 10, :4])
 
     def P(lx=0, ly=0, rx=0, ry=0, b=None):
-        return {"body": body if b is None else b, "arm": arm, "fl": (fl, lx, ly), "fr": (fr, rx, ry)}
+        return {"body": body if b is None else b, "arm": arm, "arm_r": arm_r, "fl": (fl, lx, ly), "fr": (fr, rx, ry)}
 
     def save(img, name):
         normalize(img).save(os.path.join(outdir, name + ".png"))
 
     save(compose(P(), size), "idle")
-    # caminhar
+    # caminhar como uma pessoa
     for i in range(8):
-        p = i / 8 * math.tau
-        lx, ly = math.sin(p) * 105, -max(0.0, math.cos(p)) * 55
-        rx, ry = -math.sin(p) * 105, -max(0.0, -math.cos(p)) * 55
-        bob = -abs(math.cos(p)) * 16 + 6
-        arm_rot = -math.sin(p) * (10 if noe else 16)
-        save(compose(P(lx, ly + bob * 0.3, rx, ry + bob * 0.3), size, bob, arm_rot, joint), f"run_{i}")
+        p, lx, ly, rx, ry, bob = walk_pose(i)
+        if noe:
+            rot_l, rot_r = 20 * math.cos(p), -18 * math.cos(p)
+        else:  # zombador: braço levantado a apontar e a abanar (a gozar)
+            rot_l, rot_r = -30 + 16 * math.sin(p * 2), -14 * math.cos(p)
+        save(compose(P(lx, ly, rx, ry), size, bob, rot_l, joint, rot_r), f"run_{i}")
     if not noe:
         print("frames em", outdir)
         return
     cbody = split(close_eyes(a))[0]
     save(compose(P(b=cbody), size), "blink")
-    save(compose(P(b=cbody), size, 6, 6, joint), "sleep")
-    # saltar: (pés afastados, pés levantados, corpo, braço)
-    jump = [(0, 0, 18, 0), (20, -20, 6, -10), (45, -70, -10, -28), (55, -90, -16, -34),
-            (55, -95, -18, -36), (50, -90, -16, -30), (-30, -10, -4, -14), (0, 0, 16, 4)]
-    for i, (sp, lift, bdy, ar) in enumerate(jump):
-        save(compose(P(sp, lift, -sp, lift), size, bdy, ar, joint), f"jump_{i}")
-    # comemorar: braço a acenar, pés a dançar
+    save(compose(P(b=cbody), size, 6, 8, joint, -4), "sleep")
+    # saltar: (pés afastados, pés levantados, corpo, braço aberto, braço do cajado)
+    jump = [(0, 0, 18, 0, 0), (20, -20, 6, -10, 6), (45, -75, -10, -30, 12), (55, -95, -16, -36, 14),
+            (55, -100, -18, -38, 14), (50, -95, -16, -32, 10), (-30, -12, -4, -14, -6), (0, 0, 16, 4, 0)]
+    for i, (sp, lift, bdy, ar, arr) in enumerate(jump):
+        save(compose(P(sp, lift, -sp, lift), size, bdy, ar, joint, arr), f"jump_{i}")
+    # comemorar: braço a acenar, cajado no ar, pés a dançar
     for i in range(8):
         p = i / 8 * math.tau
         save(compose(P(14, -max(0.0, math.sin(p)) * 45, -14, -max(0.0, -math.sin(p)) * 45), size,
-                     -abs(math.sin(p)) * 14, -35 - math.sin(p * 2) * 18, joint), f"celeb_{i}")
+                     -abs(math.sin(p)) * 14, -35 - math.sin(p * 2) * 18, joint, 10 + 6 * math.sin(p * 2)), f"celeb_{i}")
     # carregar: braço levantado com a palma para cima (a andar e parado)
     carry = -62
     for i in range(8):
-        p = i / 8 * math.tau
-        lx, ly = math.sin(p) * 95, -max(0.0, math.cos(p)) * 50
-        rx, ry = -math.sin(p) * 95, -max(0.0, -math.cos(p)) * 50
-        bob = -abs(math.cos(p)) * 14 + 6
-        save(compose(P(lx, ly, rx, ry), size, bob, carry, joint), f"carry_{i}")
+        p, lx, ly, rx, ry, bob = walk_pose(i, 95, 70)
+        save(compose(P(lx, ly, rx, ry), size, bob, carry + 3 * math.sin(p), joint, -12 * math.cos(p)), f"carry_{i}")
     save(compose(P(), size, 0, carry, joint), "carry_idle")
     px, py = palm_after(carry)
     fx, fy = to_frame_xy(px, py, size)

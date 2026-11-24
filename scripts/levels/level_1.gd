@@ -1392,7 +1392,9 @@ func draw_laugher(e: Dictionary) -> void:
 	var ph: float = e["ph"]
 	var fl := 1.0 if pos.x >= ex else -1.0  # vira-se para o Noé
 	ellipse(Vector2(ex, ey), 20.0, 4.0, Color(0, 0, 0, 0.3))
-	var xf := cur_base * Transform2D(0.0, Vector2(fl, 1.0), 0.0, Vector2(ex, ey))
+	# com sprites, o braço aberto fica do lado esquerdo da imagem: vira-se para ele apontar ao Noé
+	var pf := -fl if ActorFrames.person(int(e.get("look", 0))) != null else fl
+	var xf := cur_base * Transform2D(0.0, Vector2(pf, 1.0), 0.0, Vector2(ex, ey))
 	CharacterArt.draw_person(self, xf, ENEMY_DRAW_H, t, int(e.get("look", 0)), {"moving": state == "play", "walk": t * 8.0 + ph, "ph": ph})
 	draw_set_transform_matrix(cur_base)
 	# balão de fala a gozar com o Noé (frases variadas)
