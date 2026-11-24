@@ -230,13 +230,13 @@ func _make_voice() -> void:
 		AudioServer.set_bus_name(bi, "VozDeus")
 		AudioServer.set_bus_send(bi, "Master")
 		var rv := AudioEffectReverb.new()
-		rv.room_size = 0.8
-		rv.damping = 0.35
+		rv.room_size = 0.6
+		rv.damping = 0.55
 		rv.spread = 0.6
 		rv.predelay_msec = 45.0
-		rv.predelay_feedback = 0.25
-		rv.wet = 0.32
-		rv.dry = 0.95
+		rv.predelay_feedback = 0.1
+		rv.wet = 0.16
+		rv.dry = 1.0
 		AudioServer.add_bus_effect(bi, rv)
 	_voice = AudioStreamPlayer.new()
 	_voice.volume_db = 2.0

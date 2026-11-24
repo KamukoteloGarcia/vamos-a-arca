@@ -1,7 +1,7 @@
 """
 Música de fundo: piano gospel (composições originais, sem direitos de autor).
 
-  music_menu.wav    balada gospel 12/8 (menu e história)
+  music_menu.wav    balada de adoração ao piano com cordas (menu e história)
   music_level1.wav  gospel animado com swing e palmas (Construção e Floresta)
   music_level2.wav  louvor calmo com arpejos (Dentro da Arca)
 
@@ -108,6 +108,25 @@ def organ(m, dur, vel):
     return out * env * lfo * vel
 
 
+def pad(m, dur, vel):
+    """tapete de cordas suave: 3 vozes desafinadas, entrada e saída lentas"""
+    f = mtof(m)
+    rel = 1.6
+    n = int((dur + rel) * SR)
+    t = np.arange(n, dtype=np.float32) / SR
+    out = np.zeros(n, np.float32)
+    for det in (-0.004, 0.0, 0.0045):
+        for k in range(1, 7):
+            fk = f * k * (1 + det)
+            if fk > 4500:
+                break
+            out += (1.0 / k ** 1.4) * np.sin(2 * np.pi * fk * t + rng.random() * 6.28)
+    env = np.minimum(1.0, t / 1.1) ** 2
+    off = t > dur
+    env[off] *= np.exp(-(t[off] - dur) / 0.6)
+    return out * env * vel * (1.0 + 0.04 * np.sin(2 * np.pi * 0.25 * t))
+
+
 def clap(vel):
     n = int(0.25 * SR)
     t = np.arange(n, dtype=np.float32) / SR
@@ -198,40 +217,44 @@ def M(seq):
 
 # ================================================================ peças
 def menu():
-    # balada gospel 12/8, Fá maior. Unidade = colcheia; compasso = 12 colcheias.
-    bpm = 62.0                     # semínima com ponto
-    u = 60.0 / bpm / 3.0
-    bars = [("F", "F/A"), ("Bbmaj9", "Bdim7"), ("F/C", "Dm7"), ("Gm7", "C7sus"),
-            ("Fadd9", "F7/A"), ("Bbmaj7", "Bbm6"), ("F/C", "D7b9"), ("Gm7", "C7"),
-            ("Dm7", "Am7"), ("Bbmaj7", "F/A"), ("Gm7", "Gm7/C"), ("F", "Dm7"),
-            ("Bbmaj7", "Bdim7"), ("F/C", "D7"), ("Gm9", "C13"), ("Fmaj9", "C7sus")]
-    mix = Mix(len(bars) * 12 * u)
-    at = 0.0
-    for b, halves in enumerate(bars):
+    # balada de adoração, Ré maior, 68 bpm. Unidade = colcheia; compasso = 8.
+    # Começa só com o piano, entra o tapete de cordas e cresce na 2.ª parte.
+    bpm = 68.0
+    u = 60.0 / bpm / 2.0
+    A = ["D", "A/C#", "Bm7", "Gadd9", "D/F#", "Gmaj7", "A7sus", "A"]
+    B = ["Gadd9", "A", "Bm7", "D/F#", "Gmaj7", "A", ("Bm7", "A/C#"), "D"]
+    prog = A + B
+    mix = Mix(len(prog) * 8 * u)
+    pat = [0, 7, 12, 14, 16, 14, 12, 7]
+    for b, c in enumerate(prog):
+        t0 = b * 8 * u
+        halves = c if isinstance(c, tuple) else (c, c)
+        grow = 1.0 if b >= 8 else 0.75
         for h, name in enumerate(halves):
-            t0 = at + h * 6 * u
-            bn = bass_note(name)
-            mix.add(piano(bn, 6 * u, 0.55), t0)
-            mix.add(piano(bn + 12, 3 * u, 0.25), t0 + 3 * u)
-            vo = voicing(name)
-            for k, e in enumerate((1, 2, 4, 5)):        # "trip-let" em cada tempo: o balanço do 12/8
-                for m in vo:
-                    mix.add(piano(m, 1.4 * u, 0.22 + (0.06 if k == 0 else 0.0)), t0 + e * u)
-            for m in vo:
-                mix.add(organ(m - 12 if m > 64 else m, 6 * u, 0.045), t0)
-            mix.add(organ(bn + 12, 6 * u, 0.04), t0)
-        at += 12 * u
-    mel = M("C5:6 A4:3 C5:3  D5:6 F5:3 D5:3  C5:9 A4:3  G4:3 A4:3 Bb4:3 C5:3 "
-            "A4:6 C5:3 F5:3  F5:6 Db5:3 C5:3  C5:6 A4:3 F#4:3  G4:9 E4:3 "
-            "F4:3 A4:3 C5:3 E5:3  F5:6 C5:6  D5:6 C5:3 Bb4:3  A4:6 F4:3 A4:3 "
-            "D5:6 F5:3 D5:3  C5:6 D5:3 C5:3  Bb4:6 A4:3 G4:3  F4:9 -:3")
-    melody(mix, mel, u, 0.75, 12)
-    # pequenos enfeites (corridas na pentatónica) no fim das frases
-    for b in (3, 7, 11):
-        t0 = (b * 12 + 9) * u
-        for k, m in enumerate([89, 86, 84, 81, 79, 77]):
-            mix.add(piano(m, 0.25, 0.25), t0 + k * u * 0.5)
-    mix.render(os.path.join(OUT, "music_menu.wav"))
+            th = t0 + h * 4 * u
+            root, ivs, _ = chord(name)
+            bn = bass_note(name, 38)
+            if h == 0 or isinstance(c, tuple):
+                mix.add(piano(bn, (4 if isinstance(c, tuple) else 8) * u, 0.42 * grow), th)
+            third = 3 if 3 in ivs else (5 if 5 in ivs else 4)
+            base = 50 + ((root - 50) % 12)
+            for k in range(4):
+                iv = pat[(h * 4 + k) % 8]
+                if iv == 16:
+                    iv = 12 + third
+                mix.add(piano(base + 12 + iv if iv < 12 else base + iv, 1.8 * u, 0.2 * grow), th + k * u)
+            if b >= 2:
+                pv = 0.022 if b < 8 else 0.034
+                for m in voicing(name, 57, 69):
+                    mix.add(pad(m, 4 * u, pv), th)
+                if b >= 8:
+                    mix.add(pad(bn + 12, 4 * u, 0.02), th)
+                    mix.add(organ(bn, 4 * u, 0.05), th)
+    mel = M("-:64 "
+            "D5:3 E5:1 D5:2 B4:2  C#5:3 D5:1 E5:4  F#5:3 E5:1 D5:2 B4:2  A4:4 D5:4 "
+            "D5:3 E5:1 F#5:2 G5:2  E5:6 C#5:2  D5:4 E5:4  D5:8")
+    melody(mix, mel, u, 0.62, 12)
+    mix.render(os.path.join(OUT, "music_menu.wav"), wet=0.36)
 
 
 def level1():

@@ -4,8 +4,8 @@ portuguesa do Windows (Microsoft Helia, pt-PT; já vem com o Windows, não
 precisa de internet). Cada fala fica em assets/voz/historia_NN.wav.
 
   Narrador -> voz natural, calma
-  Deus     -> voz grave e lenta (formantes descidas); o eco é posto no jogo
-  Noé      -> voz grave de homem mais velho
+  Deus     -> voz grave e limpa; o eco (leve) é posto no jogo
+  Noé      -> voz simples, um pouco mais grave
 
 Os textos são lidos de SCENES em scripts/historia.gd (não se repetem aqui).
 Para trocar por vozes gravadas: grava historia_NN.wav (ou .ogg/.mp3) com
@@ -26,10 +26,12 @@ ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "assets", "voz")
 
 # who -> (rate SSML, pitch SSML, fator de reamostragem: <1 = mais grave e mais lento)
+# Limpo: o tom desce no próprio motor de voz (o Helia não desce abaixo de ~-50Hz);
+# só a voz de Deus é ligeiramente abrandada para ficar mais grossa.
 VOICES = {
-    "Narrador": ("-6%", "-4%", 1.0),
-    "Deus": ("+22%", "-40%", 0.70),
-    "Noé": ("+20%", "-30%", 0.76),
+    "Narrador": ("+0%", "+0Hz", 1.0),
+    "Deus": ("+4%", "-50Hz", 0.88),
+    "Noé": ("+0%", "-50Hz", 1.0),
 }
 
 
@@ -65,8 +67,7 @@ def process(path, factor):
     if factor != 1.0:
         n = int(len(x) / factor)
         x = np.interp(np.arange(n) * factor, np.arange(len(x)), x).astype(np.float32)
-    # suaviza o "chiado" (passa-baixo simples) e normaliza
-    x = np.convolve(x, np.ones(3) / 3.0, mode="same")
+    # normaliza (sem filtros: a voz fica limpa)
     x = x / max(1e-6, np.abs(x).max()) * 0.89
     x = np.concatenate([np.zeros(int(0.12 * sr)), x, np.zeros(int(0.2 * sr))])
     w = wave.open(path, "wb")
