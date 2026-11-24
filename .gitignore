@@ -7,3 +7,7 @@ build/
 *.apk
 *.aab
 .dbg/
+
+# música baixada (direitos de autor): só para teste local, não vai para o GitHub
+assets/audio/musica_jogo.*
+__pycache__/

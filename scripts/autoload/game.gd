@@ -183,14 +183,27 @@ func _on_music_finished() -> void:
 		_music.play()  # loop
 
 # Música de fundo: troca suavemente de faixa (não recomeça se já for a mesma).
+# Se existir assets/audio/musica_jogo.ogg (ou .mp3), toca essa música em TODO o jogo,
+# sem recomeçar ao mudar de ecrã. (Esse ficheiro não vai para o git: ver .gitignore.)
+const MUSIC_ALL := "res://assets/audio/musica_jogo"
+
+func _music_all() -> String:
+	for ext in [".ogg", ".mp3"]:
+		if ResourceLoader.exists(MUSIC_ALL + ext):
+			return MUSIC_ALL + ext
+	return ""
+
 func music(name: String) -> void:
+	var all := _music_all()
+	if all != "":
+		name = "jogo"
 	if name == _music_name:
 		if music_on and not _music.playing:
 			_music.play()
 		return
 	_music_name = name
 	# Se existir um ficheiro .ogg ou .mp3 com o mesmo nome (ex.: música licenciada), usa-o.
-	var path: String = MUSIC.get(name, "")
+	var path: String = all if all != "" else MUSIC.get(name, "")
 	for ext in [".ogg", ".mp3"]:
 		var alt: String = path.get_basename() + String(ext)
 		if path != "" and ResourceLoader.exists(alt):
