@@ -114,7 +114,7 @@ def normalize(img):
     return out
 
 
-def frames_for(a, outdir):
+def frames_for(a, outdir, extras=True):
     os.makedirs(outdir, exist_ok=True)
     H, W = a.shape[:2]
     body, fl, fr = split(a)
@@ -127,6 +127,9 @@ def frames_for(a, outdir):
         rx, ry = -math.sin(p) * 70, -max(0.0, -math.cos(p)) * 34
         f = compose([(fr, rx, ry), (fl, lx, ly), (body, 0, 0)], size)
         normalize(f).save(os.path.join(outdir, f"run_{i}.png"))
+    if not extras:  # zombadores só andam (não saltam nem comemoram)
+        print("frames em", outdir)
+        return
     # salto: agacha, encolhe os pés no ar, estica ao cair, aterra
     jump = [(0, 0, 10), (10, -10, 4), (25, -28, 0), (30, -38, 0), (34, -44, 0), (34, -44, 0), (-20, -8, 0), (0, 0, 8)]
     for i, (sp, lift, crouch) in enumerate(jump):
@@ -173,7 +176,7 @@ def main():
     a = load()
     frames_for(a, "assets/noe/frames")
     for i, look in enumerate(LOOKS):
-        frames_for(recolor(a, look), f"assets/people/{i}/frames")
+        frames_for(recolor(a, look), f"assets/people/{i}/frames", extras=False)
 
 
 if __name__ == "__main__":
