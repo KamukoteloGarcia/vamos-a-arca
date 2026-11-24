@@ -2,7 +2,7 @@ extends Control
 # =====================================================================
 # Opções em duas colunas:
 #   SOM  – volume, música on/off, efeitos sonoros on/off
-#   JOGO – tempo do Nível 1, ecrã cheio (só PC), botões de toque
+#   JOGO – tempo do Nível 2, ecrã cheio (só PC), botões de toque
 # Tudo guardado em user://save.cfg através do autoload Game.
 # =====================================================================
 
@@ -63,7 +63,7 @@ func _ready() -> void:
 	# ---------------- coluna JOGO ----------------
 	var jogo := _column("Jogo", "gear")
 	cols.add_child(jogo)
-	var tl := UiKit.label("Tempo do Nível 1", 20, UiKit.CREAM, 800)
+	var tl := UiKit.label("Tempo do Nível 2", 20, UiKit.CREAM, 800)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	jogo.add_child(tl)
 	jogo.add_child(UiKit.stepper(Game.LEVEL1_TIMES, Game.level1_time, UiKit.fmt_time, func(val):

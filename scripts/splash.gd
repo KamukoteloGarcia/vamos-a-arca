@@ -15,9 +15,10 @@ const TO_LOAD := [
 	"res://cenas/options_menu.tscn",
 	"res://cenas/levels/level_1.tscn",
 	"res://cenas/levels/level_2.tscn",
+	"res://cenas/levels/level_3.tscn",
 ]
 const TIPS := [
-	"Dica: salta por cima dos caixotes!",
+	"Dica: corta as árvores com E (ou o botão da mão).",
 	"Dica: apanha as moedas douradas pelo caminho.",
 	"Dica: os animais resgatados seguem o Noé até à Arca.",
 	"Dica: o arco-íris é sinal da promessa de Deus!",

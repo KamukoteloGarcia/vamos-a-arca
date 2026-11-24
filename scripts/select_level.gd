@@ -6,12 +6,15 @@ extends Control
 # =====================================================================
 
 const LEVELS := [
-	{"n": 1, "title": "A Floresta", "path": "res://cenas/levels/level_1.tscn", "thumb": "res://assets/banners/level1_thumb.jpg",
+	{"n": 1, "title": "A Construção", "path": "res://cenas/levels/level_1.tscn", "thumb": "",
+	 "desc": "Constrói a Arca como Deus mandou: madeira de gofer, três andares e betume.",
+	 "chips": [["star", "Génesis 6"], ["clock", "3 fases"], ["star", "Fácil"]]},
+	{"n": 2, "title": "A Floresta", "path": "res://cenas/levels/level_2.tscn", "thumb": "res://assets/banners/level1_thumb.jpg",
 	 "desc": "Uma longa jornada: resgata 15 animais antes do dilúvio e foge de quem zomba de ti.",
-	 "chips": [["clock", "Tempo à escolha"], ["paw", "15 animais"], ["star", "Fácil"]]},
-	{"n": 2, "title": "Dentro da Arca", "path": "res://cenas/levels/level_2.tscn", "thumb": "res://assets/banners/level2_thumb.jpg",
-	 "desc": "Leva cada animal à sua baia. Três fases, cada vez mais animais!",
-	 "chips": [["clock", "3 fases"], ["paw", "42 espécies"], ["star", "Médio"]]},
+	 "chips": [["clock", "Tempo à escolha"], ["paw", "15 animais"]]},
+	{"n": 3, "title": "Dentro da Arca", "path": "res://cenas/levels/level_3.tscn", "thumb": "res://assets/banners/level2_thumb.jpg",
+	 "desc": "Lá fora chove sem parar. Leva cada animal à sua baia, em três fases!",
+	 "chips": [["clock", "3 fases"], ["paw", "42 espécies"]]},
 ]
 
 var t := 0.0
@@ -42,7 +45,7 @@ func _ready() -> void:
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 40)
+	row.add_theme_constant_override("separation", 22)
 	root.add_child(row)
 	var i := 0
 	for L in LEVELS:
@@ -66,16 +69,16 @@ func _card(L: Dictionary) -> Control:
 	st.content_margin_top = 16
 	st.content_margin_bottom = 18
 	card.add_theme_stylebox_override("panel", st)
-	card.custom_minimum_size = Vector2(420, 0)
+	card.custom_minimum_size = Vector2(350, 0)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 9)
 	card.add_child(v)
 
 	# miniatura ilustrada (com moldura dourada e brilho)
 	var n: int = L["n"]
-	var tex: Texture2D = load(L["thumb"])
+	var tex: Texture2D = load(L["thumb"]) if String(L["thumb"]) != "" else null
 	var thumb := Control.new()
-	thumb.custom_minimum_size = Vector2(388, 182)
+	thumb.custom_minimum_size = Vector2(318, 150)
 	thumb.clip_contents = true
 	thumb.draw.connect(func(): _draw_thumb(thumb, tex, n))
 	thumbs.append(thumb)
@@ -96,16 +99,16 @@ func _card(L: Dictionary) -> Control:
 		bh.add_child(ic)
 		bh.add_child(UiKit.label("Concluído", 16, Color.WHITE, 800, 4, Color("1d5e26")))
 		badge.add_child(bh)
-		badge.position = Vector2(252, 10)
+		badge.position = Vector2(184, 10)
 		thumb.add_child(badge)
 
-	var tl := UiKit.label(L["title"], 32, Color.WHITE, 900, 10, Color("3a1e0a"))
+	var tl := UiKit.label(L["title"], 28, Color.WHITE, 900, 10, Color("3a1e0a"))
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	v.add_child(tl)
-	var d := UiKit.label(L["desc"], 17, Color(1, 0.96, 0.88), 700, 4, Color("3a1e0a"))
+	var d := UiKit.label(L["desc"], 15, Color(1, 0.96, 0.88), 700, 4, Color("3a1e0a"))
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d.custom_minimum_size = Vector2(388, 48)
+	d.custom_minimum_size = Vector2(318, 58)
 	v.add_child(d)
 
 	var chips := HBoxContainer.new()
@@ -131,7 +134,7 @@ func _card(L: Dictionary) -> Control:
 	v.add_child(chips)
 
 	var path: String = L["path"]
-	v.add_child(UiKit.button("JOGAR", func(): Game.go(path), "primary", "play", Vector2(388, 64), 28))
+	v.add_child(UiKit.button("JOGAR", func(): Game.go(path), "primary", "play", Vector2(318, 60), 26))
 
 	# cresce um pouco ao passar o rato
 	card.resized.connect(func(): card.pivot_offset = card.size * 0.5)
@@ -151,10 +154,13 @@ func _process(delta: float) -> void:
 func _draw_thumb(c: Control, tex: Texture2D, n: int) -> void:
 	var r := Rect2(Vector2.ZERO, c.size)
 	# imagem a cobrir a miniatura, com zoom lento
-	var ts := tex.get_size()
-	var s := maxf(r.size.x / ts.x, r.size.y / ts.y) * (1.04 + sin(t * 0.5 + n) * 0.03)
-	var sz := ts * s
-	c.draw_texture_rect(tex, Rect2((r.size - sz) * 0.5, sz), false)
+	if tex != null:
+		var ts := tex.get_size()
+		var s := maxf(r.size.x / ts.x, r.size.y / ts.y) * (1.04 + sin(t * 0.5 + n) * 0.03)
+		var sz := ts * s
+		c.draw_texture_rect(tex, Rect2((r.size - sz) * 0.5, sz), false)
+	else:
+		_draw_build_thumb(c, r)
 	# fita com o número do nível
 	var rib := Rect2(0, 12, 120, 34)
 	c.draw_style_box(UiKit.sb(Color("e8392f"), 0, Color("8e1c16"), 0), rib)
@@ -169,6 +175,51 @@ func _draw_thumb(c: Control, tex: Texture2D, n: int) -> void:
 		var px := fposmod(sin((i + n * 7) * 12.9898) * 43758.5453, 1.0) * r.size.x
 		var py := fposmod(fposmod(sin((i + n) * 7.31) * 9241.13, 1.0) * r.size.y - t * 18.0, r.size.y)
 		c.draw_circle(Vector2(px, py), 2.6, Color(1, 1, 0.8, 0.5 + 0.4 * sin(t * 4.0 + i)), true, -1.0, true)
+
+# Miniatura do Nível 1 (desenhada): a Arca em construção no estaleiro
+func _draw_build_thumb(c: Control, r: Rect2) -> void:
+	var W := r.size.x
+	var H := r.size.y
+	c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(W, 0), Vector2(W, H), Vector2(0, H)]), PackedColorArray([Color("3d93e8"), Color("3d93e8"), Color("cdeeff"), Color("cdeeff")]))
+	c.draw_circle(Vector2(W - 40, 34), 18.0, Color("ffe07a"), true, -1.0, true)
+	for k in 2:
+		var cx := fposmod(t * 10.0 + k * 170.0, W + 80.0) - 40.0
+		for o in [Vector2(-16, 4), Vector2(0, -4), Vector2(16, 4)]:
+			c.draw_circle(Vector2(cx, 30 + k * 18) + o, 12.0, Color(1, 1, 1, 0.95), true, -1.0, true)
+	var gy := H - 26.0
+	c.draw_colored_polygon(PackedVector2Array([Vector2(0, gy - 20), Vector2(W * 0.4, gy - 34), Vector2(W, gy - 16), Vector2(W, gy), Vector2(0, gy)]), Color("8fc77a"))
+	c.draw_rect(Rect2(0, gy, W, H - gy), Color("a26a38"))
+	c.draw_rect(Rect2(0, gy - 2, W, 6), Color("6fbf3f"))
+	# ciprestes (madeira de gofer)
+	for x in [18.0, 44.0, 70.0]:
+		c.draw_rect(Rect2(x - 3, gy - 20, 6, 20), Color("7a4a24"))
+		c.draw_colored_polygon(PackedVector2Array([Vector2(x - 12, gy - 14), Vector2(x, gy - 80), Vector2(x + 12, gy - 14)]), Color("2f7a35"))
+	# a Arca em obra: casco a meio, cavernas, andares e andaime
+	var L := 96.0
+	var R := W - 14.0
+	var by := gy - 10.0
+	var top := by - 64.0
+	c.draw_colored_polygon(PackedVector2Array([Vector2(L, by - 34), Vector2(R, by - 34), Vector2(R - 8, by), Vector2(L + 8, by)]), Color("b8783f"))
+	for k in 3:
+		c.draw_line(Vector2(L + 4, by - 8 - k * 9), Vector2(R - 4, by - 8 - k * 9), Color("8a5226"), 1.5)
+	var x := L
+	while x <= R:
+		c.draw_line(Vector2(x, top), Vector2(clampf(x, L + 8, R - 8), by - 34), Color("8a5a2b"), 4.0)
+		x += 26.0
+	c.draw_line(Vector2(L, top), Vector2(R, top), Color("7a4a24"), 4.0)
+	c.draw_line(Vector2(L, by - 56), Vector2(R, by - 56), Color("a86a35"), 3.0)
+	c.draw_line(Vector2(L + 40, gy), Vector2(L + 40, top - 10), Color("7a4c27"), 3.0)
+	c.draw_line(Vector2(L + 110, gy), Vector2(L + 110, top - 10), Color("7a4c27"), 3.0)
+	c.draw_rect(Rect2(L + 34, by - 46, 82, 4), Color("a8744a"))
+	# o Noé a martelar (silhueta simples) e lascas a saltar
+	var hx := L + 76.0
+	var sw := sin(t * 8.0)
+	c.draw_circle(Vector2(hx, by - 60), 5.0, Color("f2c79a"), true, -1.0, true)
+	c.draw_rect(Rect2(hx - 5, by - 55, 10, 9), Color("c0392b"))
+	c.draw_line(Vector2(hx + 4, by - 53), Vector2(hx + 12, by - 60 + sw * 5.0), Color("6b3f1c"), 2.5)
+	for k in 3:
+		var u := fposmod(t * 1.6 + k * 0.33, 1.0)
+		c.draw_circle(Vector2(hx + 12 + u * 14.0 * (k - 1), by - 62 - u * 18.0 + u * u * 26.0), 1.6, Color(0.9, 0.7, 0.45, 1.0 - u), true, -1.0, true)
 
 func on_back() -> void:
 	Game.go(Game.MAIN_MENU)

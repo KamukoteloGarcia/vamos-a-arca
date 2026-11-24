@@ -18,7 +18,7 @@ var fullscreen := false
 var touch_controls := true
 var sound_on := true         # efeitos sonoros
 var music_on := true         # música de fundo
-var level1_time := 120       # tempo do Nível 1 escolhido pelo jogador (segundos)
+var level1_time := 120       # tempo do Nível 2 (Floresta) escolhido pelo jogador (segundos)
 const LEVEL1_TIMES := [60, 90, 120, 150, 180, 240, 300]
 var completed := {}
 # traje do Noé (assets/noe/trajes/<id>; "vermelho" é o original)
@@ -37,7 +37,7 @@ var _players: Array[AudioStreamPlayer] = []
 var _sounds := {}
 var _music: AudioStreamPlayer
 var _music_name := ""
-var _ambient: AudioStreamPlayer     # som ambiente em loop (ex.: chuva no Nível 2)
+var _ambient: AudioStreamPlayer     # som ambiente em loop (ex.: chuva no Nível 3)
 var _ambient_name := ""
 const MUSIC := {
 	"menu": "res://assets/audio/music_menu.wav",
@@ -233,6 +233,9 @@ func _build_sounds() -> void:
 	_sounds["win"] = _synth([[523.0, 0.1], [659.0, 0.1], [784.0, 0.1], [1047.0, 0.35]], 0.3, "sine", 0.0)
 	_sounds["thunder"] = _thunder(3.2)
 	_sounds["rain"] = _rain(4.0)
+	_sounds["chop"] = _knock(150.0, 0.16, 0.55)     # machado a bater na madeira
+	_sounds["hammer"] = _knock(420.0, 0.09, 0.35)   # maço de madeira a bater nas cavilhas
+	_sounds["timber"] = _thunder(1.1)               # árvore a cair
 
 # notes: [[freq, dur], ...]; slide: variação de frequência ao longo de cada nota
 func _synth(notes: Array, vol: float, wave: String, slide: float) -> AudioStreamWAV:
@@ -255,6 +258,26 @@ func _synth(notes: Array, vol: float, wave: String, slide: float) -> AudioStream
 			var env := minf(1.0, u * 40.0) * pow(1.0 - u, 1.6)
 			data.encode_s16(i * 2, int(clampf(x * env * vol, -1.0, 1.0) * 32767.0))
 			i += 1
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	return w
+
+# Pancada seca em madeira: tom grave que cai depressa + estalido de ruído.
+func _knock(freq: float, dur: float, vol: float) -> AudioStreamWAV:
+	var rate := 22050
+	var cnt := int(dur * rate)
+	var data := PackedByteArray()
+	data.resize(cnt * 2)
+	var ph := 0.0
+	var lp := 0.0
+	for k in cnt:
+		var u := float(k) / cnt
+		ph += freq * (1.0 - u * 0.5) / rate
+		lp = lerpf(lp, randf_range(-1.0, 1.0), 0.5)
+		var x := sin(ph * TAU) * exp(-u * 7.0) + lp * exp(-u * 30.0) * 0.8
+		data.encode_s16(k * 2, int(clampf(x * vol, -1.0, 1.0) * 32767.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = rate
