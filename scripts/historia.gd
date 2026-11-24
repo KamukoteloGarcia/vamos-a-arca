@@ -26,6 +26,8 @@ const SCENES := [
 	{"who": "Narrador", "text": "Agora é a tua vez! Ajuda Noé a recolher os animais e a levá-los para a arca!", "ref": "", "sky": 3, "ark": 1.0, "animals": true},
 ]
 const AUTO_WAIT := 3.3            # segundos depois de o texto acabar, antes de avançar
+const VOICE_WAIT := 1.3           # com voz: pausa depois de a voz acabar
+const VOICE_PATH := "res://assets/voz/historia_%02d"   # vozes (tools/gerar_vozes.py)
 
 var idx := 0
 var st := 0.0                     # tempo na cena atual
@@ -38,6 +40,9 @@ var look_v := 0.0                 # Noé a olhar para cima (suavizado)
 var flash := 0.0
 var done := false
 var typed_at := -1.0              # momento em que o texto acabou de ser escrito
+var has_voice := false            # a fala atual tem voz
+var voice_end := -1.0             # momento em que a voz acabou
+var voice_len := 0.0              # duração da voz (salvaguarda se o áudio não avançar)
 var noe_tex: Texture2D
 var people: Array = []
 var animal_tex: Array = []
@@ -123,6 +128,10 @@ func _show(i: int) -> void:
 		Game.sfx("thunder")
 	if s["who"] == "Deus":
 		Game.sfx("pickup", 0.7)
+	# voz da fala (narradora, Deus com eco, Noé)
+	voice_len = Game.voice(VOICE_PATH % i, String(s["who"]))
+	has_voice = voice_len > 0.0
+	voice_end = -1.0
 	UiKit.pop_in(box)
 
 func _gui_input(e: InputEvent) -> void:
@@ -154,6 +163,7 @@ func _finish() -> void:
 	if done:
 		return
 	done = true
+	Game.stop_voice()
 	Game.go(NEXT_SCENE)
 
 func on_back() -> void:
@@ -171,7 +181,13 @@ func _process(delta: float) -> void:
 	hint.modulate.a = (0.5 + 0.5 * sin(t * 5.0)) if typed else 0.0
 	if typed and typed_at < 0.0:
 		typed_at = st
-	if typed_at >= 0.0 and st - typed_at > AUTO_WAIT and not done:
+	if has_voice:
+		# com voz: avança quando a voz acaba (e o texto já está todo escrito)
+		if voice_end < 0.0 and (not Game.voice_playing() or st > voice_len + 0.8):
+			voice_end = st
+		if typed_at >= 0.0 and voice_end >= 0.0 and st - maxf(voice_end, typed_at) > VOICE_WAIT and not done:
+			_advance()
+	elif typed_at >= 0.0 and st - typed_at > AUTO_WAIT and not done:
 		_advance()
 	# transições suaves do cenário
 	var k := 1.0 - exp(-2.2 * delta)

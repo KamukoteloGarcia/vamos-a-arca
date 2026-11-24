@@ -39,6 +39,10 @@ var _music: AudioStreamPlayer
 var _music_name := ""
 var _ambient: AudioStreamPlayer     # som ambiente em loop (ex.: chuva no Nível 3)
 var _ambient_name := ""
+var _voice: AudioStreamPlayer       # vozes da história (narradora, Deus, Noé)
+var _duck: Tween
+const MUSIC_DB := -9.0
+const MUSIC_DUCK_DB := -21.0        # a música baixa enquanto alguém fala
 const MUSIC := {
 	"menu": "res://assets/audio/music_menu.wav",
 	"level1": "res://assets/audio/music_level1.wav",
@@ -68,6 +72,7 @@ func _ready() -> void:
 	_ambient = AudioStreamPlayer.new()
 	_ambient.volume_db = -6.0
 	add_child(_ambient)
+	_make_voice()
 	_build_sounds()
 	load_settings()
 	apply_settings()
@@ -213,6 +218,67 @@ func ambient(name: String, vol := 1.0) -> void:
 	_ambient.volume_db = linear_to_db(maxf(vol, 0.0001)) - 6.0
 	if sound_on and not _ambient.playing and _ambient.stream != null:
 		_ambient.play()
+
+# ---------------------------------------------------------------------
+# Vozes: um canal próprio; a voz de Deus passa por um bus com eco (reverb)
+# ---------------------------------------------------------------------
+func _make_voice() -> void:
+	var bi := AudioServer.get_bus_index("VozDeus")
+	if bi == -1:
+		bi = AudioServer.bus_count
+		AudioServer.add_bus(bi)
+		AudioServer.set_bus_name(bi, "VozDeus")
+		AudioServer.set_bus_send(bi, "Master")
+		var rv := AudioEffectReverb.new()
+		rv.room_size = 0.8
+		rv.damping = 0.35
+		rv.spread = 0.6
+		rv.predelay_msec = 45.0
+		rv.predelay_feedback = 0.25
+		rv.wet = 0.32
+		rv.dry = 0.95
+		AudioServer.add_bus_effect(bi, rv)
+	_voice = AudioStreamPlayer.new()
+	_voice.volume_db = 2.0
+	_voice.finished.connect(_unduck)
+	add_child(_voice)
+
+# Toca uma fala (path sem extensão: usa .ogg, .mp3 ou .wav, o que existir).
+# who = "Deus" põe eco. Devolve a duração (0 se não houver ficheiro / som desligado).
+func voice(path_no_ext: String, who := "") -> float:
+	stop_voice()
+	# a voz só se cala quando o jogo está todo em silêncio (música e efeitos desligados)
+	if not (sound_on or music_on):
+		return 0.0
+	var stream: AudioStream = null
+	for ext in [".ogg", ".mp3", ".wav"]:
+		if ResourceLoader.exists(path_no_ext + ext):
+			stream = load(path_no_ext + ext)
+			break
+	if stream == null:
+		return 0.0
+	_voice.bus = "VozDeus" if who == "Deus" else "Master"
+	_voice.stream = stream
+	_voice.play()
+	if _duck != null:
+		_duck.kill()
+	_duck = create_tween()
+	_duck.tween_property(_music, "volume_db", MUSIC_DUCK_DB, 0.35)
+	return stream.get_length()
+
+func voice_playing() -> bool:
+	return _voice.playing
+
+func stop_voice() -> void:
+	if _voice.playing:
+		_voice.stop()
+		_unduck()
+
+func _unduck() -> void:
+	if _duck != null:
+		_duck.kill()
+	_duck = create_tween()
+	_duck.tween_property(_music, "volume_db", MUSIC_DB, 0.8)
 
 func sfx(name: String, pitch := 1.0) -> void:
 	if not sound_on or not _sounds.has(name):
