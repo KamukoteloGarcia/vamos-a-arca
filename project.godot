@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Vamos à Arca"
-config/version="1.1.0"
+config/version="1.2.0"
 run/main_scene="res://cenas/splash.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.043, 0.078, 0.188, 1)
@@ -70,6 +70,8 @@ pointing/emulate_touch_from_mouse=true
 3d/physics_engine="Jolt Physics"
 
 [rendering]
+
+textures/vram_compression/import_etc2_astc=true
 
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
