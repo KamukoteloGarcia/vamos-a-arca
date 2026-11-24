@@ -1582,7 +1582,7 @@ func draw_hud() -> void:
 	_out(Vector2(L + 96.0, top + 35.0), "Nível 1", 22, Color("ffd54a"))
 	draw_texture_rect(UiKit.icon("pin", 18), Rect2(L + 94.0, top + 42.0, 16.0, 18.0), false, Color.WHITE)
 	_out(Vector2(L + 114.0, top + 59.0), "Floresta", 17, Color.WHITE)
-	draw_texture_rect(_tex(REF % "portrait"), Rect2(L, top, 84.0, 84.0), false)
+	draw_texture_rect(_tex(Game.noe_portrait()), Rect2(L, top, 84.0, 84.0), false)
 	# ---- tempo, moedas (direita) ----
 	var pw := 64.0
 	var cw := 112.0

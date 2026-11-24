@@ -21,6 +21,14 @@ var music_on := true         # música de fundo
 var level1_time := 120       # tempo do Nível 1 escolhido pelo jogador (segundos)
 const LEVEL1_TIMES := [60, 90, 120, 150, 180, 240, 300]
 var completed := {}
+# traje do Noé (assets/noe/trajes/<id>; "vermelho" é o original)
+var costume := "vermelho"
+const COSTUMES := [
+	{"id": "vermelho", "name": "Vermelho"},
+	{"id": "azul", "name": "Azul"},
+	{"id": "verde", "name": "Verde"},
+	{"id": "roxo", "name": "Roxo"},
+]
 var preloaded := {}          # cenas pré-carregadas pelo splash (carregamento instantâneo)
 
 var _fade: ColorRect
@@ -107,6 +115,7 @@ func load_settings() -> void:
 	music_on = cf.get_value("settings", "music_on", music_on)
 	level1_time = cf.get_value("settings", "level1_time", level1_time)
 	completed = cf.get_value("progress", "completed", {})
+	costume = cf.get_value("settings", "costume", costume)
 
 func save_settings() -> void:
 	var cf := ConfigFile.new()
@@ -117,6 +126,7 @@ func save_settings() -> void:
 	cf.set_value("settings", "music_on", music_on)
 	cf.set_value("settings", "level1_time", level1_time)
 	cf.set_value("progress", "completed", completed)
+	cf.set_value("settings", "costume", costume)
 	cf.save(SAVE_PATH)
 
 func apply_settings() -> void:
@@ -130,6 +140,19 @@ func apply_settings() -> void:
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want:
 			DisplayServer.window_set_mode(want)
+
+# Imagens do Noé para um traje (por defeito, o escolhido)
+func noe_frames_dir(id := "") -> String:
+	var c := costume if id == "" else id
+	return "res://assets/noe/frames/" if c == "vermelho" else "res://assets/noe/trajes/%s/frames/" % c
+
+func noe_portrait(id := "") -> String:
+	var c := costume if id == "" else id
+	return "res://assets/ui/ref/portrait.png" if c == "vermelho" else "res://assets/noe/trajes/%s/portrait.png" % c
+
+func noe_big(id := "") -> String:
+	var c := costume if id == "" else id
+	return "res://assets/noe/noe_grande.png" if c == "vermelho" else "res://assets/noe/trajes/%s/noe.png" % c
 
 func mark_complete(level: int) -> void:
 	completed[level] = true

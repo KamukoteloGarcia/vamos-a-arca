@@ -74,6 +74,11 @@ func _ready() -> void:
 			Game.apply_settings()))
 	jogo.add_child(_toggle("Botões de toque", Game.touch_controls, func(on: bool):
 		Game.touch_controls = on))
+	# traje do Noé (ecrã próprio)
+	var tb := UiKit.button("Trocar traje do Noé", func():
+		Game.save_settings()
+		Game.go("res://cenas/traje.tscn"), "purple", "star", Vector2(0, 54), 20)
+	jogo.add_child(tb)
 
 	var back := UiKit.button("Guardar e voltar", _back, "primary", "check", Vector2(0, 62), 24)
 	v.add_child(back)

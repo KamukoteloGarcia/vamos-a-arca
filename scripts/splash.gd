@@ -36,7 +36,7 @@ var noe_in := 0.0         # 0..1 entrada do Noé
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg = load("res://assets/banners/splash_bg.jpg")
-	noe = load("res://assets/noe/noe_oficial.png")
+	noe = load(Game.noe_big())
 	coin = load("res://assets/ui/ref/coin_hud.png")
 	for p in TO_LOAD:
 		ResourceLoader.load_threaded_request(p)

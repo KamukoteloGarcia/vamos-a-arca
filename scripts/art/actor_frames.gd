@@ -50,7 +50,15 @@ static func get_actor(dir: String) -> Variant:
 	return actor
 
 static func noe() -> Variant:
-	return get_actor("res://assets/noe/frames/")
+	# traje escolhido (autoload Game, obtido em tempo de execução)
+	var dir := "res://assets/noe/frames/"
+	var ml := Engine.get_main_loop()
+	if ml is SceneTree:
+		var g := (ml as SceneTree).root.get_node_or_null("Game")
+		if g != null:
+			dir = g.noe_frames_dir()
+	var a = get_actor(dir)
+	return a if a != null else get_actor("res://assets/noe/frames/")
 
 static func person(i: int) -> Variant:
 	var dir := "res://assets/people/%d/frames/" % i

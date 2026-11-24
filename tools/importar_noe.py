@@ -155,6 +155,10 @@ def main():
     wf = [figure(walk, s) for s in WALK_SEEDS]
     scale = BODY_H / wf[0].height          # escala comum: o Noé de pé mede BODY_H
     place(wf[0], scale, "idle")
+    # versão grande (alta resolução) para o ecrã de trajes e o splash
+    big = wf[0].copy()
+    big.thumbnail((700, 700), Image.LANCZOS)
+    big.save("assets/noe/noe_grande.png")
     for i, f in enumerate(wf):
         place(f, scale, f"walk_{i}")
 

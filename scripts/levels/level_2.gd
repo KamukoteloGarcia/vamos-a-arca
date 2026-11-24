@@ -741,7 +741,7 @@ func _draw() -> void:
 		_out(Vector2(82, top + 31), "Nível 2", 19, Color("ffd54a"))
 		draw_texture_rect(UiKit.icon("pin", 16), Rect2(80, top + 37, 14, 16), false)
 		_out(Vector2(97, top + 52), "Arca", 15, Color.WHITE)
-		draw_texture_rect(load(REF % "portrait"), Rect2(4, top, 72, 72), false)
+		draw_texture_rect(load(Game.noe_portrait()), Rect2(4, top, 72, 72), false)
 		_wood(Rect2(214, top + 8, 286, 50))
 		draw_texture_rect(load(REF % "paw"), Rect2(206, top + 1, 64, 64), false)
 		_out(Vector2(268, top + 29), "Espécies", 14, Color.WHITE)
