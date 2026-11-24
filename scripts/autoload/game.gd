@@ -37,6 +37,8 @@ var _players: Array[AudioStreamPlayer] = []
 var _sounds := {}
 var _music: AudioStreamPlayer
 var _music_name := ""
+var _ambient: AudioStreamPlayer     # som ambiente em loop (ex.: chuva no Nível 2)
+var _ambient_name := ""
 const MUSIC := {
 	"menu": "res://assets/audio/music_menu.wav",
 	"level1": "res://assets/audio/music_level1.wav",
@@ -63,6 +65,9 @@ func _ready() -> void:
 	_music.volume_db = -9.0
 	_music.finished.connect(_on_music_finished)
 	add_child(_music)
+	_ambient = AudioStreamPlayer.new()
+	_ambient.volume_db = -6.0
+	add_child(_ambient)
 	_build_sounds()
 	load_settings()
 	apply_settings()
@@ -136,6 +141,10 @@ func apply_settings() -> void:
 		_music.stop()
 	elif _music_name != "" and not _music.playing:
 		_music.play()
+	if not sound_on:
+		_ambient.stop()
+	elif _ambient_name != "" and not _ambient.playing:
+		_ambient.play()
 	if not OS.has_feature("mobile") and not OS.has_feature("web"):
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want:
@@ -192,6 +201,19 @@ func music(name: String) -> void:
 		if music_on and stream != null:
 			_music.play())
 
+# Som ambiente em loop ("rain"); "" para parar. vol: 0..1 (para fazer fade).
+func ambient(name: String, vol := 1.0) -> void:
+	if name == "":
+		_ambient_name = ""
+		_ambient.stop()
+		return
+	if name != _ambient_name:
+		_ambient_name = name
+		_ambient.stream = _sounds.get(name)
+	_ambient.volume_db = linear_to_db(maxf(vol, 0.0001)) - 6.0
+	if sound_on and not _ambient.playing and _ambient.stream != null:
+		_ambient.play()
+
 func sfx(name: String, pitch := 1.0) -> void:
 	if not sound_on or not _sounds.has(name):
 		return
@@ -209,7 +231,8 @@ func _build_sounds() -> void:
 	_sounds["wrong"] = _synth([[196.0, 0.12], [147.0, 0.2]], 0.3, "square", 0.0)
 	_sounds["hit"] = _synth([[220.0, 0.3]], 0.35, "square", -0.6)
 	_sounds["win"] = _synth([[523.0, 0.1], [659.0, 0.1], [784.0, 0.1], [1047.0, 0.35]], 0.3, "sine", 0.0)
-	_sounds["thunder"] = _noise(0.9, 0.35)
+	_sounds["thunder"] = _thunder(3.2)
+	_sounds["rain"] = _rain(4.0)
 
 # notes: [[freq, dur], ...]; slide: variação de frequência ao longo de cada nota
 func _synth(notes: Array, vol: float, wave: String, slide: float) -> AudioStreamWAV:
@@ -236,6 +259,71 @@ func _synth(notes: Array, vol: float, wave: String, slide: float) -> AudioStream
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = rate
 	w.data = data
+	return w
+
+# Trovão: estalo seco no início e depois um ribombo grave que rola e se apaga.
+func _thunder(dur: float) -> AudioStreamWAV:
+	var rate := 22050
+	var cnt := int(dur * rate)
+	var data := PackedByteArray()
+	data.resize(cnt * 2)
+	var lp1 := 0.0
+	var lp2 := 0.0
+	var roll := 0.0
+	for k in cnt:
+		var u := float(k) / cnt
+		var n := randf_range(-1.0, 1.0)
+		lp1 = lerpf(lp1, n, 0.35)            # estalo (mais agudo)
+		lp2 = lerpf(lp2, n, 0.018)           # ribombo (muito grave)
+		var crack := lp1 * exp(-u * 40.0) * 0.9
+		# o ribombo "rola": volume a ondular em várias vagas
+		roll = 0.55 + 0.45 * sin(u * 23.0 + sin(u * 7.0) * 2.0)
+		var rumble := lp2 * 9.0 * minf(1.0, u * 12.0) * pow(1.0 - u, 1.4) * roll
+		data.encode_s16(k * 2, int(clampf((crack + rumble) * 0.8, -1.0, 1.0) * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	return w
+
+# Chuva: ruído suave com pingos; feito para tocar em loop sem cortes.
+func _rain(dur: float) -> AudioStreamWAV:
+	var rate := 22050
+	var cnt := int(dur * rate)
+	var buf := PackedFloat32Array()
+	buf.resize(cnt)
+	var lp := 0.0
+	var hp_prev := 0.0
+	for k in cnt:
+		var n := randf_range(-1.0, 1.0)
+		lp = lerpf(lp, n, 0.25)
+		var hiss := lp - hp_prev * 0.6        # tira os graves: soa a chuva, não a vento
+		hp_prev = lp
+		buf[k] = hiss * 0.22
+	# pingos (estalinhos curtos espalhados)
+	for d in int(dur * 90.0):
+		var at := randi() % cnt
+		var amp := randf_range(0.05, 0.22)
+		var f := randf_range(1800.0, 4200.0)
+		for j in 220:
+			var idx := (at + j) % cnt
+			buf[idx] += sin(TAU * f * j / rate) * amp * exp(-j / 40.0)
+	# junta o fim ao início para o loop não estalar
+	var fade := int(0.25 * rate)
+	for j in fade:
+		var a := float(j) / fade
+		buf[j] = buf[j] * a + buf[cnt - fade + j] * (1.0 - a)
+	var data := PackedByteArray()
+	data.resize((cnt - fade) * 2)
+	for k in cnt - fade:
+		data.encode_s16(k * 2, int(clampf(buf[k], -1.0, 1.0) * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = cnt - fade
 	return w
 
 func _noise(dur: float, vol: float) -> AudioStreamWAV:

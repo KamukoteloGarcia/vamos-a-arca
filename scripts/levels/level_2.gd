@@ -54,7 +54,14 @@ var bolt := PackedVector2Array()
 var state := "menu"
 var pause_btn: BaseButton
 var sign_t := 6.0
-const STORM := false   # dia de sol depois do dilúvio (igual à ilustração)
+# Dilúvio: chuva forte, trovoadas e relâmpagos. storm vai de 1 (tempestade)
+# a 0 quando o jogador ganha: a chuva para, sai o sol e aparece o arco-íris.
+var storm := 1.0
+var bolt_t := 2.0          # tempo até ao próximo relâmpago
+var bolt_a := 0.0          # brilho do raio visível (0..1)
+var branch := PackedVector2Array()
+var thunder_t := -1.0      # o trovão chega um pouco depois do clarão
+var cloud_seed: Array = []
 const REF := "res://assets/ui/ref/%s.png"
 var pause_ui: Control
 var menu_ui: Control
@@ -92,8 +99,12 @@ func _ready() -> void:
 	var rb := hull_bot.duplicate()
 	rb.reverse()
 	hull.append_array(rb)
-	for i in 260:
-		drops.append(Vector3(randf() * 1100.0, randf() * 540.0, randf_range(520.0, 800.0)))
+	for i in 420:
+		drops.append(Vector3(randf_range(-200.0, 1300.0), randf() * 540.0, randf_range(620.0, 980.0)))
+	for i in 11:
+		cloud_seed.append(Vector3(randf() * 1400.0, randf_range(-10.0, 70.0), randf_range(0.8, 1.5)))
+	Game.ambient("rain", 1.0)
+	tree_exiting.connect(func(): Game.ambient(""))
 	_make_touch_buttons()
 	_make_ui()
 	_layout()
@@ -379,31 +390,33 @@ func _process(delta: float) -> void:
 		p["l"] -= delta * 1.1
 		if p["l"] <= 0.0:
 			parts.remove_at(k)
+	# ---- tempestade ----
+	storm = move_toward(storm, 0.0 if state == "win" else 1.0, delta * 0.45)
+	Game.ambient("rain", storm)
+	var wind := 150.0 + sin(t * 0.4) * 60.0
 	for k in drops.size():
 		var d: Vector3 = drops[k]
 		d.y += d.z * delta
-		d.x -= 110.0 * delta
-		if d.y > 540.0 or (d.y > 475.0 and randf() < 0.02):
-			if d.y > 475.0 and d.x > 0.0 and d.x < 960.0 and randf() < 0.5:
-				splashes.append({"p": Vector2(d.x, clampf(d.y, 480.0, 530.0)), "l": 0.4})
-			d = Vector3(randf() * 1100.0, -randf() * 60.0, randf_range(520.0, 800.0))
+		d.x -= wind * delta * (d.z / 800.0)
+		if d.y > 540.0 + oy or (d.y > 470.0 and randf() < 0.03):
+			if storm > 0.2 and d.y > 470.0 and randf() < 0.6:
+				splashes.append({"p": Vector2(d.x, clampf(d.y, 478.0, 535.0)), "l": 0.35})
+			d = Vector3(randf_range(-ox - 60.0, 960.0 + ox + 260.0), -oy - randf() * 80.0, randf_range(620.0, 980.0))
 		drops[k] = d
 	for k in range(splashes.size() - 1, -1, -1):
 		splashes[k]["l"] -= delta
 		if splashes[k]["l"] <= 0.0:
 			splashes.remove_at(k)
-	flash = maxf(0.0, flash - delta)
-	if flash <= 0.0 and randf() < 0.003:
-		flash = 0.3 if STORM else 0.0
-		if STORM:
-			Game.sfx("thunder", randf_range(0.8, 1.1))
-		bolt = PackedVector2Array()
-		var bx := randf_range(80.0, 880.0)
-		var by := 60.0
-		while by < 300.0:
-			bolt.append(Vector2(bx, by))
-			bx += randf_range(-25.0, 25.0)
-			by += randf_range(25.0, 45.0)
+	flash = maxf(0.0, flash - delta * 1.6)
+	bolt_a = maxf(0.0, bolt_a - delta * 2.4)
+	bolt_t -= delta
+	if bolt_t <= 0.0 and storm > 0.6:
+		bolt_t = randf_range(3.5, 8.0)
+		_lightning()
+	if thunder_t > 0.0:
+		thunder_t -= delta
+		if thunder_t <= 0.0:
+			Game.sfx("thunder", randf_range(0.75, 1.05))
 	if playing:
 		mt -= delta
 		sign_t = maxf(0.0, sign_t - delta)
@@ -427,6 +440,61 @@ func _process(delta: float) -> void:
 			fw_timer = randf_range(0.2, 0.5)
 			firework(Vector2(randf_range(100.0, 860.0), randf_range(70.0, 250.0)))
 	queue_redraw()
+
+# Relâmpago: raio em zigue-zague com um ramo, clarão no ecrã e trovão logo a seguir.
+func _lightning() -> void:
+	flash = 1.0
+	bolt_a = 1.0
+	thunder_t = randf_range(0.15, 0.7)
+	var bx: float
+	if ox > 70.0 and randf() < 0.6:   # ecrã largo: muitas vezes nas laterais (céu à vista)
+		bx = randf_range(-ox + 20.0, -20.0) if randf() < 0.5 else randf_range(980.0, 940.0 + ox)
+	else:
+		bx = randf_range(40.0, 920.0)
+	var by := -oy - 10.0
+	var end_y := randf_range(330.0, 460.0)
+	bolt = PackedVector2Array()
+	branch = PackedVector2Array()
+	var bi := randi_range(3, 6)
+	var n := 0
+	while by < end_y:
+		bolt.append(Vector2(bx, by))
+		if n == bi:
+			var rx := bx
+			var ry := by
+			var dir := -1.0 if randf() < 0.5 else 1.0
+			for j in 5:
+				branch.append(Vector2(rx, ry))
+				rx += dir * randf_range(10.0, 26.0)
+				ry += randf_range(18.0, 34.0)
+		bx += randf_range(-28.0, 28.0)
+		by += randf_range(22.0, 44.0)
+		n += 1
+	bolt.append(Vector2(bx, end_y))
+
+# pingos de chuva como riscos inclinados (desenha drops[start], drops[start+step], ...)
+func _rain(start: int, step: int, alpha: float) -> void:
+	if storm <= 0.01:
+		return
+	var wind := 150.0 + sin(t * 0.4) * 60.0
+	var lines := PackedVector2Array()
+	for k in range(start, drops.size(), step):
+		var d: Vector3 = drops[k]
+		var dir := Vector2(-wind * (d.z / 800.0), d.z).normalized()
+		var ln := 10.0 + (d.z - 620.0) * 0.04
+		lines.append(Vector2(d.x, d.y))
+		lines.append(Vector2(d.x, d.y) - dir * ln)
+	draw_multiline(lines, Color(0.78, 0.86, 1.0, alpha * storm), 1.4)
+
+# nuvem grande e pesada (vários círculos); lit = luz do relâmpago
+func _cloud(c: Vector2, s: float, dark: Color, top: Color, lit: float) -> void:
+	for o in [Vector2(-60, 18), Vector2(-22, 24), Vector2(22, 24), Vector2(62, 18)]:
+		draw_circle(c + o * s, 34.0 * s, dark, true, -1.0, true)
+	for o in [Vector2(-48, 4), Vector2(-14, -14), Vector2(24, -8), Vector2(54, 6)]:
+		draw_circle(c + o * s, 32.0 * s, top, true, -1.0, true)
+	if lit > 0.01:
+		for o in [Vector2(-14, -14), Vector2(24, -8)]:
+			draw_circle(c + o * s, 26.0 * s, Color(0.85, 0.9, 1.0, 0.35 * lit), true, -1.0, true)
 
 # ---------- helpers de desenho ----------
 func txt(s: String, cx: float, y: float, size: int, col := Color.WHITE) -> void:
@@ -595,35 +663,57 @@ func star(p: Vector2, s: float, col: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(r, -r), p + Vector2(s, 0), p + Vector2(r, r), p + Vector2(0, s), p + Vector2(-r, r), p + Vector2(-s, 0), p + Vector2(-r, -r)]), col)
 
 func _draw() -> void:
-	# céu de sol (cobre o ecrã inteiro, mesmo fora dos 960x540)
+	# céu (cobre o ecrã inteiro, mesmo fora dos 960x540): tempestade -> sol
 	var vs := get_viewport_rect().size
-	draw_polygon(PackedVector2Array([Vector2(-ox, -oy), Vector2(vs.x - ox, -oy), Vector2(vs.x - ox, 470), Vector2(-ox, 470)]), PackedColorArray([Color("2a8af0"), Color("2a8af0"), Color("bfe9ff"), Color("bfe9ff")]))
-	for r in [120.0, 80.0, 54.0]:
-		draw_circle(Vector2(860, 70), r, Color(1, 0.93, 0.6, 0.12), true, -1.0, true)
-	draw_circle(Vector2(860, 70), 38.0, Color("fff2a0"), true, -1.0, true)
-	draw_circle(Vector2(860, 70), 32.0, Color("ffd84a"), true, -1.0, true)
-	var rcols := [Color("ff5a5a"), Color("ffa23a"), Color("ffe14d"), Color("5fd068"), Color("4aa3ff"), Color("9b6bff")]
-	for i in rcols.size():
-		var rc: Color = rcols[i]
-		rc.a = 0.55
-		draw_arc(Vector2(480, 470), 470.0 - i * 13.0, PI, TAU, 96, rc, 13.0, true)
-	for k in 5:
-		var cx := fposmod(t * (8.0 + k * 3.0) + k * 260.0, 1200.0 + ox * 2.0) - 120.0 - ox
-		var cy := 40.0 + (k % 3) * 34.0
-		for o in [Vector2(-30, 12), Vector2(0, 14), Vector2(30, 12)]:
-			draw_circle(Vector2(cx, cy) + o, 22.0, Color(0.78, 0.85, 0.95, 0.9), true, -1.0, true)
-		for o in [Vector2(-30, 6), Vector2(-8, -8), Vector2(18, -4), Vector2(32, 6)]:
-			draw_circle(Vector2(cx, cy) + o, 22.0, Color(1, 1, 1, 0.95), true, -1.0, true)
-	for k in 3:
-		var dx := fposmod(t * 50.0 + k * 300.0, 1100.0 + ox * 2.0) - 80.0 - ox
-		var dy := 90.0 + k * 22.0 + sin(t * 2.0 + k) * 6.0
-		var fl := sin(t * 10.0 + k) * 7.0
-		draw_colored_polygon(PackedVector2Array([Vector2(dx - 14, dy - fl), Vector2(dx, dy), Vector2(dx + 14, dy - fl), Vector2(dx, dy + 4)]), Color.WHITE)
-		draw_circle(Vector2(dx + 4, dy), 4.0, Color.WHITE, true, -1.0, true)
-	wave(452.0, 5.0, 0.02, 1.5, Color("38b6ff"))
-	# ---- arca (balança nas ondas) ----
-	var bob := sin(t * 1.3) * 3.0
-	ark_xf = Transform2D(sin(t * 0.9) * 0.008, Vector2(480, 300 + bob)) * Transform2D(0.0, Vector2(-480, -300))
+	var fk := flash * (0.55 + 0.45 * absf(sin(flash * 40.0)))   # clarão a tremeluzir
+	var sun_k := 1.0 - storm
+	var sky_top := Color("151c2c").lerp(Color("2a8af0"), sun_k).lerp(Color("aebbd6"), fk * 0.6)
+	var sky_bot := Color("4b5a70").lerp(Color("bfe9ff"), sun_k).lerp(Color("dfe6f5"), fk * 0.6)
+	draw_polygon(PackedVector2Array([Vector2(-ox, -oy), Vector2(vs.x - ox, -oy), Vector2(vs.x - ox, 470), Vector2(-ox, 470)]), PackedColorArray([sky_top, sky_top, sky_bot, sky_bot]))
+	if sun_k > 0.01:
+		for r in [120.0, 80.0, 54.0]:
+			draw_circle(Vector2(860, 70), r, Color(1, 0.93, 0.6, 0.12 * sun_k), true, -1.0, true)
+		draw_circle(Vector2(860, 70), 38.0, Color(1, 0.95, 0.63, sun_k), true, -1.0, true)
+		draw_circle(Vector2(860, 70), 32.0, Color(1, 0.85, 0.29, sun_k), true, -1.0, true)
+		var rcols := [Color("ff5a5a"), Color("ffa23a"), Color("ffe14d"), Color("5fd068"), Color("4aa3ff"), Color("9b6bff")]
+		for i in rcols.size():
+			var rc: Color = rcols[i]
+			rc.a = 0.55 * sun_k
+			draw_arc(Vector2(480, 470), 470.0 - i * 13.0, PI, TAU, 96, rc, 13.0, true)
+	# raio (atrás das nuvens baixas e da arca)
+	if bolt_a > 0.01 and bolt.size() > 1:
+		var ba := bolt_a * (0.6 + 0.4 * absf(sin(bolt_a * 30.0)))
+		draw_polyline(bolt, Color(0.7, 0.8, 1.0, 0.25 * ba), 16.0, true)
+		draw_polyline(bolt, Color(0.85, 0.9, 1.0, 0.6 * ba), 6.0, true)
+		draw_polyline(bolt, Color(1, 1, 1, ba), 2.5, true)
+		if branch.size() > 1:
+			draw_polyline(branch, Color(0.85, 0.9, 1.0, 0.5 * ba), 4.0, true)
+			draw_polyline(branch, Color(1, 1, 1, 0.9 * ba), 1.5, true)
+	# nuvens: pesadas e escuras na tempestade, brancas com sol
+	var span := 1400.0 + ox * 2.0
+	for k in cloud_seed.size():
+		var cs: Vector3 = cloud_seed[k]
+		var cx := fposmod(cs.x + t * (14.0 + k * 2.5) * (0.4 + storm), span) - 160.0 - ox
+		var cy := cs.y - oy * 0.3
+		var dark := Color("2a3242").lerp(Color(0.78, 0.85, 0.95), sun_k)
+		var top := Color("3c4659").lerp(Color.WHITE, sun_k)
+		dark.a = lerpf(0.97, 0.9 if k < 5 else 0.0, sun_k)
+		top.a = lerpf(0.97, 0.95 if k < 5 else 0.0, sun_k)
+		_cloud(Vector2(cx, cy), cs.z * lerpf(1.25, 0.7, sun_k), dark, top, fk)
+	if sun_k > 0.5:
+		var da := (sun_k - 0.5) * 2.0
+		for k in 3:
+			var dx := fposmod(t * 50.0 + k * 300.0, 1100.0 + ox * 2.0) - 80.0 - ox
+			var dy := 90.0 + k * 22.0 + sin(t * 2.0 + k) * 6.0
+			var fl := sin(t * 10.0 + k) * 7.0
+			draw_colored_polygon(PackedVector2Array([Vector2(dx - 14, dy - fl), Vector2(dx, dy), Vector2(dx + 14, dy - fl), Vector2(dx, dy + 4)]), Color(1, 1, 1, da))
+			draw_circle(Vector2(dx + 4, dy), 4.0, Color(1, 1, 1, da), true, -1.0, true)
+	# chuva ao fundo (atrás da arca)
+	_rain(0, 2, 0.5)
+	wave(452.0, 5.0 + storm * 7.0, 0.02, 1.5 + storm * 1.5, Color("38b6ff").lerp(Color("2b5d86"), storm).lerp(Color("6f9cc4"), fk * 0.4))
+	# ---- arca (balança nas ondas; mais na tempestade) ----
+	var bob := sin(t * 1.3) * (3.0 + storm * 4.0)
+	ark_xf = Transform2D(sin(t * 0.9) * 0.008 * (1.0 + storm * 1.5), Vector2(480, 300 + bob)) * Transform2D(0.0, Vector2(-480, -300))
 	draw_set_transform_matrix(ark_xf)
 	var roof := PackedVector2Array([Vector2(290, 124), Vector2(345, 62), Vector2(615, 62), Vector2(670, 124)])
 	draw_colored_polygon(roof, Color("a0612f"))
@@ -732,8 +822,27 @@ func _draw() -> void:
 		star(p["p"], p["s"] * (0.5 + a * 0.5), col)
 	# ---- fora da arca ----
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	wave(478.0, 7.0, 0.03, -2.0, Color("1f8fe0"))
-	# (sem chuva: é o dia de sol depois do dilúvio – ver STORM)
+	wave(478.0, 7.0 + storm * 9.0, 0.03, -2.0 - storm * 1.6, Color("1f8fe0").lerp(Color("1b4568"), storm).lerp(Color("5a86b0"), fk * 0.4))
+	# espuma nas cristas da tempestade
+	if storm > 0.05:
+		for x in range(int(-ox) - 20, int(960.0 + ox) + 20, 46):
+			var wy := 478.0 + sin(x * 0.03 + t * (-2.0 - storm * 1.6)) * (7.0 + storm * 9.0)
+			draw_circle(Vector2(x + sin(t + x) * 6.0, wy - 1.0), 3.0 + storm * 2.0, Color(1, 1, 1, 0.35 * storm), true, -1.0, true)
+	# salpicos dos pingos na água
+	for sp2 in splashes:
+		var la: float = sp2["l"] / 0.35
+		var pp: Vector2 = sp2["p"]
+		var rr := (1.0 - la) * 9.0 + 2.0
+		draw_arc(pp, rr, PI + 0.3, TAU - 0.3, 8, Color(0.85, 0.92, 1.0, 0.6 * la * storm), 1.5, true)
+		draw_line(pp, pp + Vector2(-2, -6.0 * la), Color(0.85, 0.92, 1.0, 0.7 * la * storm), 1.5)
+	# chuva à frente (mais leve, para não tapar o jogo)
+	_rain(1, 2, 0.28)
+	# escurece um pouco a cena na tempestade; o relâmpago ilumina tudo
+	var full := Rect2(-ox, -oy, vs.x, vs.y)
+	if storm > 0.01:
+		draw_rect(full, Color(0.04, 0.07, 0.16, 0.22 * storm))
+	if fk > 0.01:
+		draw_rect(full, Color(0.88, 0.92, 1.0, 0.42 * fk))
 	# HUD (peças da ilustração oficial)
 	if state != "menu":
 		var top := 6.0
