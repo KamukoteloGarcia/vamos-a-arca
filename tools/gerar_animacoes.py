@@ -303,6 +303,9 @@ def main():
         print("Noé: há arte ilustrada (art_src/noe) -> usar tools/importar_noe.py")
     else:
         frames_for(a, "assets/noe/frames")
+    if os.path.exists("art_src/noe/walk_sheet.png"):
+        print("Zombadores: usar tools/gerar_pessoas.py (feitos a partir da arte ilustrada)")
+        return
     for i, look in enumerate(LOOKS):
         skin = tuple(int(c * look["skin"]) for c in (240, 176, 134))
         frames_for(recolor(a, look), f"assets/people/{i}/frames", noe=False, skin=skin)
