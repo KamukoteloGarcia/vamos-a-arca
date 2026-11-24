@@ -229,6 +229,11 @@ var movers: Array = []            # plataformas móveis (posição atual)
 var checkpoint_on := false
 var cp_t := 0.0                   # animação da bandeira a subir
 var invuln := 0.0                 # invencível por instantes depois de renascer
+var coins: Array = []             # moedas no mundo {"p": Vector2, "got": bool}
+var coin_count := 0
+var sign_t := 0.0                 # placa "Ajuda Noé..." no início
+var trail: Array = []             # caminho do Noé (os animais resgatados seguem-no)
+const REF := "res://assets/ui/ref/%s.png"   # peças recortadas da ilustração oficial
 var msg := ""
 var mt := 0.0
 
@@ -245,7 +250,7 @@ var cur_base := Transform2D.IDENTITY
 var ui_layer: CanvasLayer
 var touch_layer: CanvasLayer
 var touch_btns: Array = []
-var pause_btn: Button
+var pause_btn: BaseButton
 var pause_ui: Control
 var intro_ui: Control
 var win_ui: Control
@@ -330,9 +335,38 @@ func _build_level() -> void:
 		solids.append(b)
 	for p in PLATFORMS:
 		platforms.append(p)
+	# ponte de madeira sobre o primeiro rio (como na ilustração)
+	platforms.append(Rect2(GROUND_SEGS[0][1], GY, GROUND_SEGS[1][0] - GROUND_SEGS[0][1], 14.0))
 
 # (Re)inicia o nível do zero. Chamado ao começar, ao morrer e nos botões "Reiniciar".
+# Moedas: arcos sobre os buracos, filas por cima das plataformas e algumas no chão.
+func _make_coins() -> void:
+	coins.clear()
+	for i in range(1, GROUND_SEGS.size()):
+		var a: float = GROUND_SEGS[i - 1][1]
+		var b: float = GROUND_SEGS[i][0]
+		for k in 5:
+			var u := k / 4.0
+			coins.append({"p": Vector2(lerpf(a - 20.0, b + 20.0, u), GY - 70.0 - sin(u * PI) * 110.0), "got": false})
+	for p in PLATFORMS:
+		var r: Rect2 = p
+		for k in 3:
+			coins.append({"p": Vector2(r.position.x + r.size.x * (0.25 + k * 0.25), r.position.y - 40.0), "got": false})
+	var x := 250.0
+	while x < ARK_X - 200.0:
+		var on_ground := false
+		for g in GROUND_SEGS:
+			if x > float(g[0]) + 30.0 and x < float(g[1]) - 30.0:
+				on_ground = true
+		if on_ground:
+			coins.append({"p": Vector2(x, GY - 40.0), "got": false})
+		x += 430.0
+
 func _start_level() -> void:
+	_make_coins()
+	coin_count = 0
+	sign_t = 6.0
+	trail.clear()
 	time_limit = float(Game.level1_time)
 	drizzle_start = time_limit * 0.25
 	time_left = time_limit
@@ -380,7 +414,7 @@ func _start_level() -> void:
 	warn_stage = 0
 	flash = 0.0
 	cam_x = clampf(pos.x - view_w * 0.5, 0.0, maxf(0.0, WORLD_W - view_w))
-	say("Resgata %d animais em %s! Cuidado com quem zomba de ti." % [GOAL, fmt(time_limit)], 5.0)
+	mt = 0.0  # a placa "Ajuda Noé a recolher os animais!" faz a introdução
 
 func say(s: String, secs: float) -> void:
 	msg = s
@@ -419,7 +453,17 @@ func _make_ui() -> void:
 		UiKit.button("Jogar de novo", _on_retry, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.35, 60)
 	lose_ui = UiKit.modal("O dilúvio chegou!", "", [UiKit.button("Tentar de novo", _on_retry, "primary", "restart", big, 26),
 		UiKit.button("Menu principal", _on_menu, "ghost", "home", mid, 20)], 0.5, 48, Color("8fd3ff"))
-	pause_btn = UiKit.icon_button("pause", _toggle_pause, "secondary", 60)
+	var pb := TextureButton.new()
+	pb.texture_normal = load(REF % "pause")
+	pb.ignore_texture_size = true
+	pb.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	pb.custom_minimum_size = Vector2(64, 64)
+	pb.size = Vector2(64, 64)
+	pb.focus_mode = Control.FOCUS_NONE
+	pb.pressed.connect(func():
+		Game.sfx("click")
+		_toggle_pause())
+	pause_btn = pb
 	ui_layer.add_child(intro_ui)
 	ui_layer.add_child(pause_ui)
 	ui_layer.add_child(win_ui)
@@ -436,8 +480,8 @@ func _make_touch_buttons() -> void:
 	for d in [["left", "move_left"], ["right", "move_right"], ["jump", "jump"]]:
 		var b := TouchScreenButton.new()
 		b.name = d[0]
-		b.texture_normal = UiKit.touch_texture(d[0], false, 150 if d[0] == "jump" else 132)
-		b.texture_pressed = UiKit.touch_texture(d[0], true, 150 if d[0] == "jump" else 132)
+		b.texture_normal = UiKit.touch_texture(d[0], false, 128)
+		b.texture_pressed = UiKit.touch_texture(d[0], true, 128)
 		b.action = d[1]
 		b.passby_press = true  # deslizar o dedo de um botão para o outro
 		touch_layer.add_child(b)
@@ -535,6 +579,16 @@ func _update_play(delta: float) -> void:
 	_update_movers(delta)
 	invuln = maxf(0.0, invuln - delta)
 	_move_player(delta)
+	trail.push_front({"p": pos, "f": face})
+	if trail.size() > 260:
+		trail.pop_back()
+	var nc := pos + Vector2(0, -NOE_H * 0.5)
+	for c in coins:
+		if not c["got"] and nc.distance_to(c["p"]) < 42.0:
+			c["got"] = true
+			coin_count += 1
+			Game.sfx("pickup", 1.6)
+			burst(parts, c["p"], 8, Color("ffd23f"))
 	if not checkpoint_on and pos.x >= CHECKPOINT_X:
 		checkpoint_on = true
 		Game.sfx("win", 1.5)
@@ -711,6 +765,7 @@ func _die(why: String, kind := "hit") -> void:
 
 # Renasce na bandeira: mantém os animais resgatados e o tempo que resta.
 func _respawn() -> void:
+	trail.clear()
 	pos = Vector2(CHECKPOINT_X + 20.0, GY)
 	vel = Vector2.ZERO
 	face = 1.0
@@ -830,6 +885,8 @@ func _update_effects(delta: float) -> void:
 		slot_pop[i] = maxf(0.0, slot_pop[i] - delta)
 	if checkpoint_on:
 		cp_t = minf(1.0, cp_t + delta * 1.5)
+	if state == "play" and sign_t > 0.0:
+		sign_t -= delta
 	_tick_parts(parts, delta)
 	_tick_parts(hud_parts, delta)
 	for k in range(floaters.size() - 1, -1, -1):
@@ -859,11 +916,12 @@ func _arrive(k: int) -> void:
 		_on_goal()
 
 # Posição (x do painel) – o painel de contagem fica centrado no ecrã.
+var _slot_x0 := 400.0
 func panel_x() -> float:
 	return view_w * 0.5 - 303.0
 
 func slot_pos(i: int) -> Vector2:
-	return Vector2(panel_x() + 140.0 + i * 31.0, safe.position.y + 42.0)  # centro da casa i
+	return Vector2(_slot_x0 + i * 27.0, safe.position.y + 46.0)  # centro da casa i
 
 func burst(arr: Array, c: Vector2, n: int, fixed := Color(0, 0, 0, 0)) -> void:
 	for i in n:
@@ -975,10 +1033,13 @@ func _draw() -> void:
 	var lv := rain_level() * rain_fade
 	draw_sky(lv)
 	# fundo com parallax (move-se mais devagar que a câmara = profundidade)
-	draw_hills(0.12, 285.0, Color("a9c9dd").lerp(Color("2c3646"), lv))
-	draw_hills(0.25, 330.0, Color("86b99a").lerp(Color("223038"), lv))
-	draw_trees(0.35, GY - 10.0, Color("5c9a6c").lerp(Color("1b2a28"), lv), 150.0, 110.0, 11)
-	draw_trees(0.70, GY + 6.0, Color("3c7a4a").lerp(Color("132320"), lv), 190.0, 150.0, 47)
+	draw_mountains(0.08, lv)
+	draw_rainbow(0.1, lv)
+	draw_hills(0.18, 300.0, Color("93d66b").lerp(Color("2c3646"), lv))
+	draw_waterfall(0.3, lv)
+	draw_hills(0.3, 345.0, Color("70c24c").lerp(Color("223038"), lv))
+	draw_trees(0.4, GY - 4.0, Color("52ad3f").lerp(Color("1b2a28"), lv), 160.0, 120.0, 11)
+	draw_trees(0.70, GY + 6.0, Color("3f9a35").lerp(Color("132320"), lv), 200.0, 160.0, 47)
 	# mundo (câmara + deslocamento vertical se o ecrã for mais alto que 540)
 	set_layer(Transform2D(0.0, Vector2(-cam_x, off_y)))
 	draw_ground()
@@ -986,6 +1047,7 @@ func _draw() -> void:
 	draw_blocks()
 	draw_movers()
 	draw_checkpoint()
+	draw_coins()
 	draw_ark()
 	draw_animals_world()
 	for e in enemies:
@@ -1010,8 +1072,8 @@ func _draw() -> void:
 
 func draw_sky(lv: float) -> void:
 	# dia de sol que vai escurecendo à medida que a tempestade chega
-	var top := Color("3f86d6").lerp(Color("121827"), lv)
-	var bot := Color("c4e6ff").lerp(Color("39445a"), lv)
+	var top := Color("2a8af0").lerp(Color("121827"), lv)
+	var bot := Color("bfe9ff").lerp(Color("39445a"), lv)
 	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(view_w, 0), Vector2(view_w, view_h), Vector2(0, view_h)]), PackedColorArray([top, top, bot, bot]))
 	var sa := clampf(1.0 - lv * 1.6, 0.0, 1.0)
 	var sp := Vector2(view_w - 190.0, 120.0)
@@ -1032,6 +1094,60 @@ func draw_sky(lv: float) -> void:
 			draw_circle(Vector2(cx, cy) + o, sz, cs, true, -1.0, true)
 		for o in [Vector2(-30, 6), Vector2(-8, -10), Vector2(18, -6), Vector2(34, 6), Vector2(2, 8)]:
 			draw_circle(Vector2(cx, cy) + o, sz, cc, true, -1.0, true)
+
+# Montanhas azuladas com neve no topo (muito ao longe)
+func draw_mountains(factor: float, lv: float) -> void:
+	set_layer(Transform2D(0.0, Vector2(-cam_x * factor, off_y)))
+	var x0 := cam_x * factor
+	var col := Color("7f9be0").lerp(Color("2a3344"), lv)
+	var snow := Color("f4f8ff").lerp(Color("5a6274"), lv)
+	var k0 := int(x0 / 380.0) - 1
+	for k in range(k0, k0 + int(view_w / 380.0) + 3):
+		var cx := k * 380.0 + _h(k + 5) * 120.0
+		var hgt := 170.0 + _h(k + 9) * 90.0
+		var base := GY - 30.0
+		var w := 230.0 + _h(k) * 80.0
+		var peak := Vector2(cx, base - hgt)
+		draw_colored_polygon(PackedVector2Array([Vector2(cx - w, base), peak + Vector2(-14, 6), peak, peak + Vector2(16, 8), Vector2(cx + w, base)]), col)
+		draw_colored_polygon(PackedVector2Array([peak + Vector2(18, 10), Vector2(cx + w, base), Vector2(cx + w * 0.2, base)]), col.darkened(0.12))
+		draw_colored_polygon(PackedVector2Array([peak + Vector2(-14, 6), peak, peak + Vector2(16, 8), peak + Vector2(42, 48), peak + Vector2(20, 40), peak + Vector2(4, 52), peak + Vector2(-14, 40), peak + Vector2(-40, 50)]), snow)
+
+# Arco-íris ao longe (desaparece com a tempestade)
+func draw_rainbow(factor: float, lv: float) -> void:
+	var a := clampf(0.75 - lv * 1.6, 0.0, 0.75)
+	if a <= 0.0:
+		return
+	set_layer(Transform2D(0.0, Vector2(-cam_x * factor, off_y)))
+	var cols := [Color("ff5a5a"), Color("ffa23a"), Color("ffe14d"), Color("5fd068"), Color("4aa3ff"), Color("9b6bff")]
+	for cx in [760.0, 1350.0]:
+		for i in cols.size():
+			var c: Color = cols[i]
+			c.a = a * 0.75
+			draw_arc(Vector2(cx, GY + 40.0), 300.0 - i * 12.0, PI, TAU, 64, c, 12.0, true)
+
+# Cascata junto ao início do nível
+func draw_waterfall(factor: float, lv: float) -> void:
+	set_layer(Transform2D(0.0, Vector2(-cam_x * factor, off_y)))
+	var x := 40.0
+	if x - cam_x * factor > view_w + 200.0 or x - cam_x * factor < -260.0:
+		return
+	var rock := Color("8d8a86").lerp(Color("2f3238"), lv)
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 120, GY + 10), Vector2(x - 110, GY - 230), Vector2(x - 40, GY - 260), Vector2(x + 20, GY - 240), Vector2(x + 130, GY - 250), Vector2(x + 170, GY - 200), Vector2(x + 190, GY + 10)]), rock)
+	for k in 6:
+		draw_circle(Vector2(x - 90 + k * 50, GY - 230 + (k % 2) * 30), 26.0, rock.darkened(0.1 + (k % 3) * 0.05), true, -1.0, true)
+	for k in 5:
+		draw_circle(Vector2(x - 100 + k * 60, GY - 250), 22.0, Color("5fb840").lerp(Color("1b2a28"), lv), true, -1.0, true)
+	var wcol := Color("9fdcff").lerp(Color("4a5a70"), lv)
+	draw_rect(Rect2(x - 10, GY - 235, 70, 245), wcol)
+	for k in 7:
+		var lx := x - 4 + k * 10.0
+		var off := fposmod(t * 220.0 + k * 37.0, 60.0)
+		var y := GY - 235.0 + off
+		while y < GY:
+			draw_line(Vector2(lx, y), Vector2(lx, minf(y + 24.0, GY)), Color(1, 1, 1, 0.7), 2.0, true)
+			y += 60.0
+	for k in 6:
+		draw_circle(Vector2(x + k * 12.0 - 6.0, GY - 2.0 + sin(t * 6.0 + k) * 2.0), 10.0, Color(1, 1, 1, 0.75), true, -1.0, true)
 
 func draw_hills(factor: float, base_y: float, col: Color) -> void:
 	set_layer(Transform2D(0.0, Vector2(-cam_x * factor, off_y)))
@@ -1055,7 +1171,7 @@ func draw_trees(factor: float, base_y: float, col: Color, spacing: float, hmin: 
 		var x := k * spacing + r1 * spacing * 0.6
 		var th := hmin + r2 * hmin * 0.8
 		draw_rect(Rect2(x - 6.0, base_y - th * 0.35, 12.0, th * 0.35), col.darkened(0.3))
-		if r1 > 0.5:  # pinheiro: 3 triângulos empilhados
+		if r1 > 0.86:  # pinheiro: 3 triângulos empilhados
 			for j in 3:
 				var w := (1.0 - j * 0.25) * th * 0.32
 				var by := base_y - th * 0.25 - j * th * 0.24
@@ -1073,25 +1189,43 @@ func draw_ground() -> void:
 	for p in pits:
 		if p.y < xl or p.x > xr:
 			continue
-		draw_rect(Rect2(p.x, GY, p.y - p.x, SCREEN_H), Color("1a1008"))
-		wave_poly(p.x, p.y, GY + 36.0, 4.0, 0.05, 2.0, Color("16406b"))
+		draw_rect(Rect2(p.x, GY, p.y - p.x, SCREEN_H), Color("6a4122"))
+		wave_poly(p.x, p.y, GY + 34.0, 4.0, 0.05, 2.0, Color("2fb0ff"))
+		for k in int((p.y - p.x) / 70.0):
+			var rx := p.x + 30.0 + k * 70.0 + _h(k + int(p.x)) * 20.0
+			draw_circle(Vector2(rx, GY + 52.0), 12.0, Color("9a9aa2"), true, -1.0, true)
+			draw_circle(Vector2(rx - 3.0, GY + 48.0), 6.0, Color("c4c4cc"), true, -1.0, true)
 	for g in ground:
 		if g.end.x < xl or g.position.x > xr:
 			continue
-		draw_rect(Rect2(g.position.x, GY, g.size.x, SCREEN_H), Color("6b4423"))
-		draw_rect(Rect2(g.position.x, GY + 40.0, g.size.x, SCREEN_H), Color("5a381c"))
-		draw_rect(Rect2(g.position.x, GY + 110.0, g.size.x, SCREEN_H), Color("4a2e17"))
+		draw_rect(Rect2(g.position.x, GY, g.size.x, SCREEN_H), Color("a26a38"))
+		draw_rect(Rect2(g.position.x, GY + 70.0, g.size.x, SCREEN_H), Color("8f5b2f"))
+		draw_rect(Rect2(g.position.x, GY + 150.0, g.size.x, SCREEN_H), Color("7a4c27"))
+		for row in 3:
+			var yy := GY + 48.0 + row * 46.0
+			draw_line(Vector2(g.position.x, yy), Vector2(g.end.x, yy + 4.0), Color("7a4a24"), 3.0)
 		var sx := maxf(g.position.x, floorf(xl / 64.0) * 64.0)
 		while sx < minf(g.end.x - 10.0, xr):
 			var r1 := _h(int(sx) + 3)
-			draw_circle(Vector2(sx + r1 * 40.0, GY + 30.0 + r1 * 70.0), 4.0 + r1 * 5.0, Color("7d5634"), true, -1.0, true)
+			draw_line(Vector2(sx + r1 * 40.0, GY + 30.0), Vector2(sx + r1 * 40.0 + 4.0, GY + 30.0 + 40.0 + r1 * 50.0), Color("b47c47"), 4.0)
 			sx += 64.0
-		draw_rect(Rect2(g.position.x, GY, g.size.x, 14.0), Color("4caf50"))
-		draw_rect(Rect2(g.position.x, GY + 14.0, g.size.x, 5.0), Color("2e7d32"))
-		var bx := maxf(g.position.x + 8.0, floorf(xl / 18.0) * 18.0)
-		while bx < minf(g.end.x - 8.0, xr):
-			draw_circle(Vector2(bx, GY + 14.0), 7.0, Color("4caf50"), true, -1.0, true)
-			bx += 18.0
+		draw_rect(Rect2(g.position.x, GY - 2.0, g.size.x, 20.0), Color("6fcf3f"))
+		var bx := maxf(g.position.x + 8.0, floorf(xl / 16.0) * 16.0)
+		while bx < minf(g.end.x - 6.0, xr):
+			draw_circle(Vector2(bx, GY + 18.0), 8.0, Color("4aa834"), true, -1.0, true)
+			draw_circle(Vector2(bx + 8.0, GY + 14.0), 8.0, Color("6fcf3f"), true, -1.0, true)
+			bx += 16.0
+		draw_rect(Rect2(g.position.x, GY - 2.0, g.size.x, 4.0), Color("a8ec6c"))
+		var fx := maxf(g.position.x + 20.0, floorf(xl / 90.0) * 90.0)
+		while fx < minf(g.end.x - 20.0, xr):
+			var r2 := _h(int(fx) + 11)
+			if r2 > 0.45:
+				var fcol: Color = [Color.WHITE, Color("ff8a2a"), Color("ff6fa8"), Color("ffe14a")][int(r2 * 40.0) % 4]
+				var fp := Vector2(fx + r2 * 50.0, GY - 6.0)
+				for pk in 5:
+					draw_circle(fp + Vector2(cos(pk * TAU / 5.0), sin(pk * TAU / 5.0)) * 4.5, 3.6, fcol, true, -1.0, true)
+				draw_circle(fp, 2.6, Color("ffcc33"), true, -1.0, true)
+			fx += 90.0
 		draw_rect(Rect2(g.position.x, GY, 4.0, SCREEN_H), Color(0, 0, 0, 0.25))
 		draw_rect(Rect2(g.end.x - 4.0, GY, 4.0, SCREEN_H), Color(0, 0, 0, 0.25))
 		var x := maxf(g.position.x, floorf(xl / 24.0) * 24.0)
@@ -1104,11 +1238,44 @@ func draw_platforms() -> void:
 	for p in platforms:
 		if p.end.x < cam_x - 40.0 or p.position.x > cam_x + view_w + 40.0:
 			continue
-		draw_rect(Rect2(p.position.x + 10.0, p.end.y, 8.0, GY - p.end.y), Color("3a2210"))
-		draw_rect(Rect2(p.end.x - 18.0, p.end.y, 8.0, GY - p.end.y), Color("3a2210"))
-		draw_rect(p, Color("8a5a2a"))
-		draw_rect(p, Color("3a2210"), false, 2.0)
-		draw_rect(Rect2(p.position.x, p.position.y - 4.0, p.size.x, 6.0), Color("3e8e3a"))
+		if p.position.y >= GY - 0.5:  # ponte
+			draw_rect(Rect2(p.position.x - 6.0, GY, p.size.x + 12.0, 14.0), Color("b9773e"))
+			var n := int(p.size.x / 18.0)
+			for i in n + 1:
+				draw_line(Vector2(p.position.x + i * 18.0, GY), Vector2(p.position.x + i * 18.0, GY + 14.0), Color("7a4a24"), 2.0)
+			draw_rect(Rect2(p.position.x - 6.0, GY, p.size.x + 12.0, 14.0), Color("5a3418"), false, 2.0)
+			for k in 4:
+				var px := p.position.x + k * p.size.x / 3.0
+				draw_rect(Rect2(px - 4.0, GY - 34.0, 8.0, 50.0), Color("a0612f"))
+				draw_rect(Rect2(px - 4.0, GY - 34.0, 8.0, 50.0), Color("5a3418"), false, 2.0)
+			draw_line(Vector2(p.position.x - 4.0, GY - 30.0), Vector2(p.end.x + 4.0, GY - 30.0), Color("b9773e"), 6.0)
+			draw_line(Vector2(p.position.x - 4.0, GY - 16.0), Vector2(p.end.x + 4.0, GY - 16.0), Color("a0612f"), 4.0)
+			continue
+		var body := PackedVector2Array([p.position + Vector2(-4, 4), Vector2(p.end.x + 4.0, p.position.y + 4.0), Vector2(p.end.x - 10.0, p.position.y + 30.0), Vector2(p.get_center().x + 10.0, p.position.y + 40.0), Vector2(p.position.x + 10.0, p.position.y + 30.0)])
+		draw_colored_polygon(body, Color("a26a38"))
+		draw_line(Vector2(p.position.x + 4.0, p.position.y + 20.0), Vector2(p.end.x - 4.0, p.position.y + 22.0), Color("7a4a24"), 2.0)
+		draw_rect(Rect2(p.position.x - 6.0, p.position.y - 4.0, p.size.x + 12.0, 12.0), Color("6fcf3f"))
+		var bx := p.position.x - 2.0
+		while bx < p.end.x + 4.0:
+			draw_circle(Vector2(bx, p.position.y + 8.0), 6.0, Color("4aa834"), true, -1.0, true)
+			bx += 13.0
+		draw_rect(Rect2(p.position.x - 6.0, p.position.y - 4.0, p.size.x + 12.0, 3.0), Color("a8ec6c"))
+
+func draw_coins() -> void:
+	var tx: Texture2D = _tex(REF % "coin")
+	for c in coins:
+		if c["got"]:
+			continue
+		var cp: Vector2 = c["p"]
+		if cp.x < cam_x - 40.0 or cp.x > cam_x + view_w + 40.0:
+			continue
+		var bob := sin(t * 3.0 + cp.x * 0.01) * 4.0
+		var sx := maxf(0.25, absf(cos(t * 2.6 + cp.x * 0.02)))
+		var r := 17.0
+		if tx != null:
+			draw_texture_rect(tx, Rect2(cp.x - r * sx, cp.y - r + bob, r * 2.0 * sx, r * 2.0), false)
+		else:
+			draw_circle(cp + Vector2(0, bob), r, UiKit.GOLD, true, -1.0, true)
 
 func draw_movers() -> void:
 	for m in movers:
@@ -1149,21 +1316,17 @@ func draw_checkpoint() -> void:
 		draw_circle(Vector2(x, GY - 90.0), 60.0, Color(0.4, 1.0, 0.5, 0.07 + 0.04 * sin(t * 3.0)), true, -1.0, true)
 
 func draw_blocks() -> void:
+	var crate: Texture2D = _tex(REF % "crate")
 	for i in BLOCKS.size():
 		var b: Rect2 = BLOCKS[i]
 		if b.end.x < cam_x - 40.0 or b.position.x > cam_x + view_w + 40.0:
 			continue
-		if i % 2 == 0:  # rocha
-			draw_colored_polygon(PackedVector2Array([Vector2(b.position.x, b.end.y), Vector2(b.position.x + 4.0, b.position.y + b.size.y * 0.4), Vector2(b.position.x + b.size.x * 0.3, b.position.y), Vector2(b.position.x + b.size.x * 0.75, b.position.y + 2.0), Vector2(b.end.x, b.position.y + b.size.y * 0.45), Vector2(b.end.x, b.end.y)]), Color("6e7480"))
-			draw_polyline(PackedVector2Array([Vector2(b.position.x + 8.0, b.position.y + b.size.y * 0.5), Vector2(b.position.x + b.size.x * 0.3, b.position.y + 6.0), Vector2(b.position.x + b.size.x * 0.7, b.position.y + 8.0)]), Color("9aa0ab"), 3.0)
-			draw_rect(Rect2(b.position.x + b.size.x * 0.3, b.position.y - 2.0, b.size.x * 0.4, 5.0), Color("3e8e3a"))
-		else:  # tronco
-			draw_rect(b, Color("6b4423"))
-			draw_rect(b, Color("2a180a"), false, 3.0)
-			for j in 3:
-				draw_line(Vector2(b.position.x + 4.0, b.position.y + 10.0 + j * 14.0), Vector2(b.end.x - 14.0, b.position.y + 10.0 + j * 14.0), Color("4e3018"), 2.0)
-			draw_circle(Vector2(b.end.x - 8.0, b.position.y + b.size.y / 2.0), b.size.y / 2.0 - 2.0, Color("c8985a"))
-			draw_arc(Vector2(b.end.x - 8.0, b.position.y + b.size.y / 2.0), b.size.y / 4.0, 0.0, TAU, 16, Color("8a5a2a"), 2.0)
+		ellipse(Vector2(b.get_center().x, b.end.y), b.size.x * 0.55, 5.0, Color(0, 0, 0, 0.25))
+		if crate != null:
+			draw_texture_rect(crate, b.grow(2.0), false)
+		else:
+			draw_rect(b, Color("b9773e"))
+			draw_rect(b, Color("5a3418"), false, 3.0)
 
 # ---- Arca (fim do nível) ----
 func draw_ark() -> void:
@@ -1171,12 +1334,12 @@ func draw_ark() -> void:
 	if x0 > cam_x + view_w + 400.0:
 		return
 	var roof := PackedVector2Array([Vector2(x0 + 60, GY - 130), Vector2(x0 + 110, GY - 200), Vector2(x0 + 290, GY - 200), Vector2(x0 + 330, GY - 130)])
-	draw_colored_polygon(roof, Color("8b5a2b"))
+	draw_colored_polygon(roof, Color("a0612f"))
 	draw_polyline(roof, Color("2a180a"), 4.0)
 	draw_rect(Rect2(x0 + 190, GY - 185, 40, 26), Color("2a180a"))
 	draw_rect(Rect2(x0 + 194, GY - 181, 32, 18), Color("f3c266"))
 	var hull := PackedVector2Array([Vector2(x0, GY - 130), Vector2(x0 + 360, GY - 130), Vector2(x0 + 330, GY), Vector2(x0 + 10, GY)])
-	draw_colored_polygon(hull, Color("7a4a24"))
+	draw_colored_polygon(hull, Color("bb7a3e"))
 	for k in range(1, 5):
 		draw_line(Vector2(x0 + 4.0 + k * 2.0, GY - 130.0 + k * 26.0), Vector2(x0 + 356.0 - k * 6.0, GY - 130.0 + k * 26.0), Color("5b3418"), 2.0)
 	draw_polyline(PackedVector2Array([hull[0], hull[1], hull[2], hull[3], hull[0]]), Color("2a180a"), 5.0)
@@ -1236,6 +1399,21 @@ func draw_laugher(e: Dictionary) -> void:
 
 # Animais já resgatados a seguir o Noé até à Arca
 func draw_followers() -> void:
+	if state in ["play", "flood", "dying", "paused"]:
+		var mine: Array = got.filter(func(v): return v >= 0)
+		mine.reverse()
+		for i in mini(mine.size(), 6):
+			var idx := (i + 1) * 16
+			if idx >= trail.size():
+				break
+			var tp: Dictionary = trail[idx]
+			var fp: Vector2 = tp["p"]
+			var sp: int = mine[i]
+			var hh: float = info(sp)["h"] * 0.85
+			var hop := absf(sin(t * 9.0 + i)) * 4.0 if noe_walking else 0.0
+			ellipse(Vector2(fp.x, minf(fp.y, GY)), hh * 0.3, 3.5, Color(0, 0, 0, 0.25))
+			draw_animal(sp, make_xf(fp - Vector2(0, hop), 0.0, 1.0, 1.0, float(tp["f"])), hh)
+		return
 	if state != "ark" and state != "win":
 		return
 	for i in ark_list.size():
@@ -1351,44 +1529,58 @@ func _sb(bg: Color, radius: int, border: Color, bw: int, shadow := 0) -> StyleBo
 		_sb_cache[key] = UiKit.sb(bg, radius, border, bw, shadow)
 	return _sb_cache[key]
 
+func _wood(r: Rect2) -> void:
+	draw_style_box(_sb(Color("2a1608", 0.45), 30, Color.TRANSPARENT, 0, 8), r.grow(3.0))
+	draw_style_box(_sb(Color("5a3216"), 28, Color("c8913f"), 3), r)
+	draw_rect(Rect2(r.position + Vector2(14, 5), Vector2(r.size.x - 28.0, 3.0)), Color(1, 0.85, 0.6, 0.18))
+
+func _out(p: Vector2, s: String, fs: int, col: Color, w := -1.0, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	draw_string_outline(font, p, s, align, w, fs, 6, Color("2a1406"))
+	draw_string(font, p, s, align, w, fs, col)
+
 func draw_hud() -> void:
 	if state == "intro":
 		return
-	var L := safe.position.x + 16.0
-	var R := safe.end.x - 16.0
-	var top := safe.position.y + 10.0
-	var dark := Color(0.08, 0.05, 0.03, 0.75)
-	# nível – canto superior esquerdo
-	draw_style_box(_sb(dark, 18, UiKit.GOLD_DARK, 2, 6), Rect2(L, top, 160, 56))
-	draw_string(font, Vector2(L + 16, top + 25), "NÍVEL 1", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UiKit.GOLD)
-	draw_string(UiKit.font(600), Vector2(L + 16, top + 46), "A Floresta", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiKit.CREAM)
-	# painel de animais – centrado
-	var px := panel_x()
-	draw_style_box(_sb(dark, 20, UiKit.GOLD_DARK, 2, 8), Rect2(px, top, 606, 64))
-	# barra do caminho: Noé -> bandeira -> Arca
-	var pb := Rect2(px + 20.0, top + 72.0, 566.0, 6.0)
-	draw_style_box(_sb(Color(0, 0, 0, 0.45), 3, Color.TRANSPARENT, 0), pb)
-	var prog := clampf(pos.x / ARK_X, 0.0, 1.0)
-	draw_rect(Rect2(pb.position, Vector2(pb.size.x * prog, pb.size.y)), Color(UiKit.GOLD, 0.8))
-	var cpx := pb.position.x + pb.size.x * (CHECKPOINT_X / ARK_X)
-	draw_line(Vector2(cpx, pb.position.y - 6.0), Vector2(cpx, pb.end.y + 2.0), Color.WHITE, 2.0)
-	draw_colored_polygon(PackedVector2Array([Vector2(cpx, pb.position.y - 6.0), Vector2(cpx + 9.0, pb.position.y - 3.0), Vector2(cpx, pb.position.y)]), Color("4cb85a") if checkpoint_on else Color("d9534f"))
-	draw_circle(Vector2(pb.position.x + pb.size.x * prog, pb.get_center().y), 6.0, Color("3c75b0"), true, -1.0, true)
-	draw_arc(Vector2(pb.position.x + pb.size.x * prog, pb.get_center().y), 6.0, 0.0, TAU, 16, Color.WHITE, 2.0, true)
-	draw_texture(UiKit.icon("home", 16), Vector2(pb.end.x - 2.0, pb.position.y - 6.0), UiKit.GOLD)
-	draw_string(UiKit.font(700), Vector2(px + 18, top + 25), "Animais", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UiKit.CREAM)
-	draw_string(font, Vector2(px + 18, top + 54), "%d/%d" % [counted, GOAL], HORIZONTAL_ALIGNMENT_LEFT, -1, 28, UiKit.GOLD)
+	var L := safe.position.x + 12.0
+	var R := safe.end.x - 12.0
+	var top := safe.position.y + 8.0
+	# ---- retrato + "Nível 1 · Floresta" ----
+	_wood(Rect2(L + 44.0, top + 10.0, 168.0, 58.0))
+	_out(Vector2(L + 96.0, top + 35.0), "Nível 1", 22, Color("ffd54a"))
+	draw_texture_rect(UiKit.icon("pin", 18), Rect2(L + 94.0, top + 42.0, 16.0, 18.0), false, Color.WHITE)
+	_out(Vector2(L + 114.0, top + 59.0), "Floresta", 17, Color.WHITE)
+	draw_texture_rect(_tex(REF % "portrait"), Rect2(L, top, 84.0, 84.0), false)
+	# ---- tempo, moedas (direita) ----
+	var pw := 64.0
+	var cw := 112.0
+	var tw := 124.0
+	var cx := R - pw - 8.0 - cw
+	var tx0 := cx - 8.0 - tw
+	var low := time_left < 10.0 and not goal_reached()
+	var blink := low and fmod(t, 1.0) < 0.5
+	_wood(Rect2(tx0, top + 12.0, tw, 52.0))
+	draw_texture_rect(_tex(REF % "clock"), Rect2(tx0 + 4.0, top + 16.0, 44.0, 44.0), false)
+	_out(Vector2(tx0 + 54.0, top + 47.0), fmt(time_left), 23, Color("ff8a8a") if blink else Color.WHITE)
+	_wood(Rect2(cx, top + 12.0, cw, 52.0))
+	draw_texture_rect(_tex(REF % "coin_hud"), Rect2(cx + 4.0, top + 16.0, 44.0, 44.0), false)
+	_out(Vector2(cx + 52.0, top + 47.0), str(coin_count), 23, Color.WHITE, cw - 60.0, HORIZONTAL_ALIGNMENT_CENTER)
+	# ---- painel dos animais (centro) ----
+	var aw := 74.0 + 82.0 + GOAL * 27.0 + 14.0
+	var lend := L + 220.0
+	var px := clampf((lend + tx0) * 0.5 - aw * 0.5, lend, maxf(lend, tx0 - 8.0 - aw))
+	_wood(Rect2(px, top + 8.0, aw, 60.0))
+	draw_texture_rect(_tex(REF % "paw"), Rect2(px - 4.0, top + 2.0, 72.0, 72.0), false)
+	_out(Vector2(px + 72.0, top + 32.0), "Animais", 16, Color.WHITE)
+	_out(Vector2(px + 72.0, top + 60.0), "%d/%d" % [counted, GOAL], 26, Color("ffd54a"))
+	var slot_tex: Texture2D = _tex(REF % "slot")
 	for i in GOAL:
 		var c := slot_pos(i)
-		var filled := got[i] >= 0
-		var sr := Rect2(c.x - 14.0, c.y - 14.0, 28.0, 28.0)
-		if filled:
-			draw_style_box(_sb(Color(1, 0.85, 0.4, 0.25), 9, UiKit.GOLD, 2), sr)
-			var pp := 1.0 + slot_pop[i] * 0.7
-			draw_animal(got[i], make_xf(Vector2(c.x, c.y + 11.0), 0.0, 1.0, 1.0, 1.0), 22.0 * pp)
-		else:
-			draw_style_box(_sb(Color(0, 0, 0, 0.35), 9, Color(1, 1, 1, 0.15), 2), sr)
-			txt("?", c.x, c.y + 6.0, 16, Color(1, 1, 1, 0.25))
+		var pp := 1.0 + slot_pop[i] * 0.6
+		draw_texture_rect(slot_tex, Rect2(c.x - 13.0, c.y - 13.0, 26.0, 26.0), false)
+		if got[i] >= 0:
+			draw_circle(c, 12.0, Color("f6e7c8"), true, -1.0, true)
+			draw_animal(got[i], make_xf(Vector2(c.x, c.y + 9.0), 0.0, 1.0, 1.0, 1.0), 19.0 * pp)
+	_slot_x0 = px + 166.0
 	# animais a voar para o painel
 	for f in fly:
 		var u := clampf(float(f["t"]) / CAPTURE_ANIM_TIME, 0.0, 1.0)
@@ -1396,33 +1588,24 @@ func draw_hud() -> void:
 		var from: Vector2 = f["from"]
 		var to := slot_pos(int(f["slot"]))
 		var p := from.lerp(to, e) + Vector2(0, -sin(u * PI) * 90.0)
-		draw_animal(int(f["sp"]), make_xf(p + Vector2(0, float(f["h"]) * 0.2), u * 0.8, 1.0, 1.0, 1.0), lerpf(float(f["h"]), 24.0, e))
+		draw_animal(int(f["sp"]), make_xf(p + Vector2(0, float(f["h"]) * 0.2), u * 0.8, 1.0, 1.0, 1.0), lerpf(float(f["h"]), 19.0, e))
 	for p in hud_parts:
 		var a: float = clampf(p["l"], 0.0, 1.0)
 		var col: Color = p["c"]
 		col.a = a
 		star(p["p"], float(p["s"]) * (0.5 + a * 0.5), col)
-	# tempo – canto superior direito (à esquerda do botão de pausa)
-	var tw := 140.0
-	var tx0 := R - 60.0 - 12.0 - tw
-	var low := time_left < 10.0 and not goal_reached()
-	var blink := low and fmod(t, 1.0) < 0.5
-	draw_style_box(_sb(Color(0.5, 0.08, 0.08, 0.88) if low else dark, 18, Color("ff8a8a") if low else UiKit.GOLD_DARK, 2, 6), Rect2(tx0, top, tw, 56))
-	draw_texture(UiKit.icon("clock", 24), Vector2(tx0 + 14, top + 9), Color("ffb0b0") if blink else UiKit.CREAM)
-	draw_string(font, Vector2(tx0 + 46, top + 30), fmt(time_left), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("ffd0d0") if blink else Color.WHITE)
-	var fr := clampf(time_left / time_limit, 0.0, 1.0)
-	var bar := Rect2(tx0 + 14, top + 40, tw - 28, 7)
-	draw_style_box(_sb(Color(0, 0, 0, 0.5), 4, Color.TRANSPARENT, 0), bar)
-	if fr > 0.03:
-		var bc := Color("6bd6ff").lerp(Color("ff5a5a"), 1.0 - fr)
-		draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * fr, bar.size.y - 2.0)), bc)
-	var tick := bar.position.x + bar.size.x * ((time_limit - drizzle_start) / time_limit)  # início do sereno
-	draw_line(Vector2(tick, bar.position.y - 2.0), Vector2(tick, bar.end.y + 2.0), Color.WHITE, 2.0)
-	# mensagem – centro, em baixo
+	# ---- placa de madeira no início ----
+	if sign_t > 0.0 and state == "play":
+		var st := _tex(REF % "sign")
+		var a2 := clampf(minf(sign_t, 6.0 - sign_t) * 3.0, 0.0, 1.0)
+		var slide := (1.0 - a2) * -40.0
+		draw_texture_rect(st, Rect2(L + slide, top + 96.0, 250.0, 89.0), false, Color(1, 1, 1, a2))
+	# ---- mensagens (placa de madeira em baixo) ----
 	if state != "win" and mt > 0.0:
 		var al := clampf(mt * 3.0, 0.0, 1.0)
-		var w := minf(font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 52.0, view_w - 380.0)
-		var r := Rect2(view_w * 0.5 - w * 0.5, safe.end.y - 66.0, w, 46.0)
-		var sbm := UiKit.sb(Color(0.06, 0.1, 0.18, 0.88 * al), 23, Color(UiKit.GOLD, 0.8 * al), 2, 8)
+		var w := minf(font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 56.0, view_w - 340.0)
+		var r := Rect2(view_w * 0.5 - w * 0.5, safe.end.y - 70.0, w, 48.0)
+		var sbm := UiKit.sb(Color(0.35, 0.2, 0.09, 0.94 * al), 24, Color(0.78, 0.57, 0.25, al), 3, 8)
 		draw_style_box(sbm, r)
-		draw_string(font, Vector2(r.position.x, r.position.y + 30.0), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 17, Color(1, 1, 1, al))
+		draw_string_outline(font, Vector2(r.position.x, r.position.y + 32.0), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 18, 6, Color(0.16, 0.08, 0.02, al))
+		draw_string(font, Vector2(r.position.x, r.position.y + 32.0), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 18, Color(1, 0.95, 0.8, al))

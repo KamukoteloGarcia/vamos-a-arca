@@ -70,7 +70,8 @@ static func _begin(ci: CanvasItem, xf: Transform2D, h: float, base_h: float, mod
 	ci.draw_set_transform_matrix(xf * Transform2D(0.0, Vector2(s, s), 0.0, Vector2.ZERO))
 
 # =====================================================================
-# NOÉ
+# NOÉ (igual à ilustração oficial: cabelo e barba brancos, túnica creme,
+#      manto vermelho, cinto de corda, cajado com curva)
 # opts:
 #   walk (float)   fase da caminhada (ex.: t * 11)
 #   moving (bool)  está a andar
@@ -102,130 +103,143 @@ static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts :
 	var w: float = opts.get("walk", 0.0)
 	var mv := 1.0 if moving and air == 0.0 else 0.0
 	var sw := sin(w) * mv
-	var bob := absf(sin(w)) * 2.2 * mv
-	var br := sin(t * 2.2) * 0.7 * (1.0 - mv)
+	var bob := absf(sin(w)) * 2.0 * mv
+	var br := sin(t * 2.2) * 0.6 * (1.0 - mv)
 	var up := Vector2(0, -bob + br)
 	var blink: bool = opts.get("blink", fmod(t + 0.37, 3.7) < 0.12)
 
-	var robe := Color("2f5f93")
-	var robe_d := Color("244a73")
-	var robe_l := Color("3c75b0")
-	var skin := Color("ecb68b")
-	var skin_d := Color("c98e66")
-	var mantle := Color("a8432f")
-	var gold := Color("e8b84a")
-	var beard := Color("f4f1ea")
+	# paleta da ilustração oficial
+	var skin := Color("f4b78f")
+	var skin_d := Color("dc9672")
+	var nose := Color("f08f78")
+	var white := Color("f7f5f0")
+	var white_d := Color("d9d3c8")
+	var cream := Color("f4e4c3")
+	var cream_d := Color("dcc59b")
+	var red := Color("d1372b")
+	var red_d := Color("a3271e")
+	var red_l := Color("e8584a")
+	var rope := Color("c99858")
 	var wood := Color("8b5a2b")
+	var sandal := Color("8a5228")
+	var hs := sw * 2.4
 
-	# ---- pernas (por baixo da túnica) ----
-	var hip := Vector2(0, -34) + up
-	var la := sw * 0.55
-	var lb := -sw * 0.55
-	if air > 0.0:
-		la = 0.55
-		lb = -0.35
-	var fa := hip + Vector2(sin(la), cos(la)) * 33.0
-	var fb := hip + Vector2(sin(lb), cos(lb)) * 33.0
-	if air > 0.0:
-		fa.y -= 4.0
-	_limb(hip + Vector2(-2, 0), fb, 4.2, skin_d)
-	_ell(fb + Vector2(3.5, -1.5), 7.0, 3.0, Color("5b3418"))
-	_limb(hip + Vector2(2, 0), fa, 4.2, skin)
-	_ell(fa + Vector2(3.5, -1.5), 7.0, 3.0, Color("6e4320"))
+	# ---- manto vermelho (parte de trás, ondula) ----
+	var ms := sin(t * 2.6 + w) * 1.2 - sw * 2.0
+	_poly(PackedVector2Array([
+		Vector2(-12, -70) + up, Vector2(2, -71) + up, Vector2(-2, -40) + up,
+		Vector2(-10 + ms, -7), Vector2(-24 + ms, -7), Vector2(-19, -45) + up]), red_d)
 
 	# ---- braço de trás ----
-	var sh_b := Vector2(-3, -64) + up
+	var sh_b := Vector2(-4, -63) + up
 	if carry:
 		var hb := Vector2(-6, -104) + up
-		_limb(sh_b, sh_b.lerp(hb, 0.5) + Vector2(-5, 0), 5.0, robe_d)
-		_limb(sh_b.lerp(hb, 0.5) + Vector2(-5, 0), hb, 4.6, robe_d)
-		_circ(hb, 3.6, skin_d)
+		_limb(sh_b, sh_b.lerp(hb, 0.5) + Vector2(-5, 0), 5.4, red_d)
+		_limb(sh_b.lerp(hb, 0.5) + Vector2(-5, 0), hb, 5.0, red_d)
+		_circ(hb, 3.8, skin_d)
 	else:
 		var ab := -sw * 0.6 + (0.5 if air > 0.0 else 0.0)
-		var el := sh_b + Vector2(0, 14).rotated(ab)
-		var hb2 := el + Vector2(0, 13).rotated(ab - 0.55)
-		_limb(sh_b, el, 5.0, robe_d)
-		_limb(el, hb2, 4.6, robe_d)
-		_circ(hb2, 3.5, skin_d)
+		var el := sh_b + Vector2(0, 13).rotated(ab)
+		var hb2 := el + Vector2(0, 12).rotated(ab - 0.55)
+		_limb(sh_b, el, 5.4, red_d)
+		_limb(el, hb2, 5.0, red_d)
+		_circ(hb2, 3.6, skin_d)
 
-	# ---- túnica ----
-	var hs := sw * 2.6
+	# ---- pés (sandálias por baixo da túnica) ----
+	var fa := Vector2(4 + sw * 9.0, -2 - maxf(0.0, sin(w)) * 3.0 * mv)
+	var fb := Vector2(-4 - sw * 9.0, -2 - maxf(0.0, -sin(w)) * 3.0 * mv)
+	if air > 0.0:
+		fa = Vector2(8, -8)
+		fb = Vector2(-6, -4)
+	_limb(Vector2(-3, -12) + up * 0.5, fb, 3.4, skin_d)
+	_ell(fb + Vector2(3.5, 0.5), 7.0, 2.8, sandal)
+	_limb(Vector2(3, -12) + up * 0.5, fa, 3.4, skin)
+	_ell(fa + Vector2(3.5, 0.5), 7.0, 2.8, Color("9c5f2e"))
+
+	# ---- corpo: manto vermelho + túnica creme à frente ----
 	_poly(PackedVector2Array([
-		Vector2(-13, -68) + up, Vector2(11, -68) + up, Vector2(14.5, -55) + up,
-		Vector2(17 + hs, -13), Vector2(-18 + hs, -13), Vector2(-15.5, -50) + up]), robe)
+		Vector2(-14, -69) + up, Vector2(8, -69) + up, Vector2(10 + hs, -8),
+		Vector2(-19 + hs, -8), Vector2(-17, -48) + up]), red)
 	_ci.draw_colored_polygon(PackedVector2Array([
-		Vector2(2, -66) + up, Vector2(10.5, -66) + up, Vector2(13.6, -55) + up,
-		Vector2(15.6 + hs, -14.5), Vector2(5 + hs, -14.5)]), _c(robe_l))
-	_line(Vector2(6, -64) + up, Vector2(9 + hs, -15), gold, 2.2)
-	_line(Vector2(-17.2 + hs, -15.5), Vector2(16.2 + hs, -15.5), gold, 3.0)
-	# faixa (cinto) com a ponta a balançar
-	_poly(PackedVector2Array([Vector2(-15.8, -47) + up, Vector2(14.8, -47) + up, Vector2(15.2, -41) + up, Vector2(-16.2, -41) + up]), gold, true, 1.6)
-	_line(Vector2(9, -42) + up, Vector2(11 + sw * 2.5, -29) + up, Color("c7861c"), 3.0)
-
-	# ---- manto sobre o ombro (ondula) ----
-	var ms := sin(t * 3.0 + w) * 1.5 - sw * 2.0
+		Vector2(-10, -64) + up, Vector2(-4, -64) + up, Vector2(-8 + hs, -10), Vector2(-15 + hs, -10)]), _c(red_l))
 	_poly(PackedVector2Array([
-		Vector2(-14, -70) + up, Vector2(1, -71) + up, Vector2(-4, -60) + up,
-		Vector2(-16 + ms, -30) + up, Vector2(-21 + ms, -33) + up, Vector2(-18, -55) + up]), mantle)
-	_line(Vector2(-2, -66) + up, Vector2(-18 + ms, -32) + up, Color("7e2f21"), 1.6)
+		Vector2(2, -68) + up, Vector2(11, -67) + up, Vector2(14.5, -52) + up,
+		Vector2(16 + hs, -7), Vector2(5 + hs, -7)]), cream)
+	_line(Vector2(9, -40) + up, Vector2(12 + hs, -9), cream_d, 1.6)
+	_line(Vector2(6, -38) + up, Vector2(8 + hs, -9), cream_d, 1.4)
+	_line(Vector2(2.5, -67) + up, Vector2(5.5 + hs, -8), red_l, 2.4)
+	# cinto de corda com nó e borlas
+	_poly(PackedVector2Array([Vector2(-17, -46) + up, Vector2(14.5, -46) + up, Vector2(15, -41.5) + up, Vector2(-17.5, -41.5) + up]), rope, true, 1.4)
+	for k in 4:
+		_line(Vector2(-14 + k * 7.5, -46) + up, Vector2(-11 + k * 7.5, -41.5) + up, Color("a87a40"), 1.2)
+	var tz := sin(t * 3.0 + w) * 1.2 + sw * 1.5
+	_circ(Vector2(12, -43.5) + up, 2.6, rope)
+	_line(Vector2(12, -42) + up, Vector2(13 + tz, -26) + up, rope, 2.4)
+	_line(Vector2(11, -42) + up, Vector2(9.5 + tz, -29) + up, rope, 2.2)
+	_ell(Vector2(13 + tz, -24) + up, 2.4, 3.4, Color("b5844a"))
+	_ell(Vector2(9.5 + tz, -27) + up, 2.2, 3.2, Color("b5844a"))
 
 	# ---- cabeça ----
-	var hc := Vector2(3, -80) + up
-	# capuz (parte de trás)
-	_poly(PackedVector2Array([
-		hc + Vector2(9, -3), hc + Vector2(10, -9), hc + Vector2(2, -14.5), hc + Vector2(-9, -12),
-		hc + Vector2(-15, -4), hc + Vector2(-17, 10), hc + Vector2(-20, 18), hc + Vector2(-10, 15),
-		hc + Vector2(-7, 4), hc + Vector2(-3, -2)]), Color("efe0bd"))
-	_circ(hc, 10.2, skin)
-	# rosto
-	_circ(hc + Vector2(10.5, 2), 2.6, skin_d, false)
-	_ci.draw_circle(hc + Vector2(4.5, 4), 2.3, _c(Color(1, 0.45, 0.45, 0.3)), true, -1.0, true)
+	var hc := Vector2(4, -81) + up
+	var hsw := sin(t * 1.8 + w * 0.5) * 0.8
+	# cabelo branco volumoso (atrás e em cima)
+	for c in [[Vector2(-9, -4), 9.0], [Vector2(-6, -11), 9.0], [Vector2(1, -14), 8.0], [Vector2(8, -12), 6.0], [Vector2(-12, 4), 8.0], [Vector2(-10, 11), 7.0]]:
+		_circ(hc + c[0] + Vector2(hsw * 0.5, 0), c[1], white)
+	_circ(hc, 12.0, skin)
+	_circ(hc + Vector2(-6.5, 1), 3.2, skin_d)  # orelha
+	# mechas brancas por cima da testa
+	_poly(PackedVector2Array([hc + Vector2(-8, -9), hc + Vector2(2, -13), hc + Vector2(10, -10), hc + Vector2(4, -8), hc + Vector2(-3, -7)]), white, true, 1.6)
+	# olho grande
 	if blink:
-		_line(hc + Vector2(3.6, -1), hc + Vector2(7.2, -1), OUTLINE, 1.6)
+		_ci.draw_arc(hc + Vector2(6, -2), 2.6, 0.2, PI - 0.2, 8, _c(OUTLINE), 1.8, true)
 	else:
-		_ci.draw_circle(hc + Vector2(5.5, -1.2), 1.5, _c(OUTLINE), true, -1.0, true)
-		_ci.draw_circle(hc + Vector2(5.9, -1.7), 0.5, _c(Color.WHITE), true, -1.0, true)
-	_line(hc + Vector2(2.6, -4.8), hc + Vector2(8.2, -4.2), beard, 2.4)
-	# barba longa (balança)
+		_ell(hc + Vector2(6, -2.5), 2.8, 3.4, Color.WHITE)
+		_ci.draw_circle(hc + Vector2(7, -2.2), 1.8, _c(Color("3a2414")), true, -1.0, true)
+		_ci.draw_circle(hc + Vector2(7.6, -3), 0.6, _c(Color.WHITE), true, -1.0, true)
+	# sobrancelha branca grossa
+	_poly(PackedVector2Array([hc + Vector2(2, -6.5), hc + Vector2(6, -9.5), hc + Vector2(10.5, -8), hc + Vector2(6.5, -6.6)]), white, true, 1.4)
+	_ci.draw_circle(hc + Vector2(3, 4), 2.6, _c(Color(1, 0.45, 0.45, 0.35)), true, -1.0, true)
+	# barba grande (balança) + bigode + nariz
 	var bs := sin(t * 2.0 + w * 0.5) * 1.3 + sw * 0.8
 	_poly(PackedVector2Array([
-		hc + Vector2(9.5, 3), hc + Vector2(10.5, 9), hc + Vector2(8.5, 18), hc + Vector2(4 + bs, 27),
-		hc + Vector2(-0.5, 21), hc + Vector2(-5, 13), hc + Vector2(-6, 4), hc + Vector2(-1, 5.5)]), beard)
-	_line(hc + Vector2(3, 10), hc + Vector2(2.5 + bs * 0.7, 21), Color("d6d0c4"), 1.4)
-	_line(hc + Vector2(6.5, 9), hc + Vector2(6 + bs * 0.8, 18), Color("d6d0c4"), 1.2)
-	_ell(hc + Vector2(8.6, 4.4), 4.2, 1.9, beard, true, -0.15)
-	# faixa da cabeça
-	_line(hc + Vector2(-6, -10.5), hc + Vector2(10.4, -5.4), Color("8a5a2a"), 3.0)
-	_line(hc + Vector2(-13, -6), hc + Vector2(-16 + bs, 4), Color("8a5a2a"), 2.0)
+		hc + Vector2(11, 2), hc + Vector2(13, 9), hc + Vector2(11, 18), hc + Vector2(7 + bs, 28),
+		hc + Vector2(4 + bs, 31), hc + Vector2(0, 25), hc + Vector2(-5, 17), hc + Vector2(-7, 7), hc + Vector2(-4, 3)]), white)
+	for k in 3:
+		_line(hc + Vector2(-1 + k * 4.0, 11), hc + Vector2(0 + k * 3.5 + bs * 0.7, 24 - k * 2.0), white_d, 1.3)
+	_ell(hc + Vector2(8.5, 4.6), 5.0, 2.4, white, true, -0.1)
+	_ell(hc + Vector2(12.5, 7), 2.4, 1.4, Color("8f2a1f"), false)  # sorriso
+	_circ(hc + Vector2(13, 1.5), 3.6, nose)
+	_ci.draw_circle(hc + Vector2(13.8, 0.4), 1.1, _c(Color(1, 1, 1, 0.6)), true, -1.0, true)
 
 	# ---- braço da frente (+ cajado / aceno / carregar) ----
-	var sh_f := Vector2(3, -63) + up
+	var sh_f := Vector2(4, -63) + up
 	if carry:
 		var hf := Vector2(10, -104) + up
 		var elf := sh_f.lerp(hf, 0.5) + Vector2(6, 0)
-		_limb(sh_f, elf, 5.2, robe)
-		_limb(elf, hf, 4.8, robe)
-		_circ(hf, 3.8, skin)
+		_limb(sh_f, elf, 5.6, red)
+		_limb(elf, hf, 5.2, red)
+		_circ(hf, 4.0, skin)
 	elif waving:
 		var wa := sin(t * 9.0) * 0.35
-		var elw := sh_f + Vector2(10, -6)
-		var hw := elw + Vector2(0, -15).rotated(wa)
-		_limb(sh_f, elw, 5.2, robe)
-		_limb(elw, hw, 4.8, robe)
-		_circ(hw, 4.2, skin)
+		var elw := sh_f + Vector2(11, -4)
+		var hw := elw + Vector2(2, -14).rotated(wa)
+		_limb(sh_f, elw, 5.6, red)
+		_limb(elw, hw, 5.2, red)
+		_ell(hw, 4.4, 5.2, skin)
 	else:
-		var hand := Vector2(14 + sw * 4.0, -44) + up
+		var hand := Vector2(15 + sw * 4.0, -45) + up
 		if air > 0.0:
 			hand += Vector2(3, -8)
-		var top := hand + Vector2(2.5, -54)
-		var bot := hand + Vector2(-1.5, 43 + bob)
-		_limb(bot, top, 2.0, wood)
-		_ci.draw_arc(top + Vector2(-4.6, 0), 4.6, -0.15, -PI - 1.0, 12, _c(OUTLINE), 6.2, true)
-		_ci.draw_arc(top + Vector2(-4.6, 0), 4.6, -0.15, -PI - 1.0, 12, _c(wood), 3.6, true)
+		var top := hand + Vector2(3, -58)
+		var bot := hand + Vector2(-1.5, 44 + bob)
+		_limb(bot, top, 2.4, wood)
+		_ci.draw_arc(top + Vector2(-5.5, 0), 5.5, -0.1, -PI - 1.2, 14, _c(OUTLINE), 7.4, true)
+		_ci.draw_arc(top + Vector2(-5.5, 0), 5.5, -0.1, -PI - 1.2, 14, _c(wood), 4.6, true)
 		var elb := sh_f.lerp(hand, 0.5) + Vector2(-3, 2)
-		_limb(sh_f, elb, 5.2, robe)
-		_limb(elb, hand, 4.8, robe)
-		_circ(hand, 3.9, skin)
+		_limb(sh_f, elb, 5.6, red)
+		_limb(elb, hand, 5.2, red)
+		_ell(hand + Vector2(-1.5, 0), 4.6, 3.0, red_l, true)  # punho da manga
+		_circ(hand, 4.0, skin)
 
 # =====================================================================
 # PESSOA QUE ZOMBA (inimigo)
@@ -289,12 +303,12 @@ static func draw_person(ci: CanvasItem, xf: Transform2D, h: float, t: float, loo
 	# ---- cabeça (inclina para trás ao rir) ----
 	var tilt := -0.18 - absf(sin(t * 3.0 + ph)) * 0.14 * laugh
 	var neck := Vector2(1, -70) + up
-	var hc := neck + Vector2(1.5, -10.5).rotated(tilt)
+	var hc := neck + Vector2(1.5, -12.5).rotated(tilt)
 	var R := func(v: Vector2) -> Vector2: return hc + v.rotated(tilt)
 	if style == 2:  # lenço na cabeça (parte de trás)
 		_poly(PackedVector2Array([R.call(Vector2(8, -6)), R.call(Vector2(2, -13)), R.call(Vector2(-9, -11)),
 			R.call(Vector2(-14, 0)), R.call(Vector2(-16, 16)), R.call(Vector2(-6, 14)), R.call(Vector2(-4, 2))]), trim.darkened(0.1))
-	_circ(hc, 10.0, skin)
+	_circ(hc, 12.0, skin)
 	# cabelo
 	match style:
 		0:
@@ -316,7 +330,7 @@ static func draw_person(ci: CanvasItem, xf: Transform2D, h: float, t: float, loo
 	var e1: Vector2 = R.call(Vector2(5.5, -2))
 	_ci.draw_arc(e1, 2.2, PI + 0.3, TAU - 0.3, 8, _c(OUTLINE), 1.6, true)
 	_line(R.call(Vector2(3.5, -5.5)), R.call(Vector2(8, -6)), hair.darkened(0.2), 1.8)
-	_circ(R.call(Vector2(10.6, 0.5)), 2.3, skin_d, false)
+	_circ(R.call(Vector2(12.2, 0.8)), 3.6, skin.lerp(Color("f08f78"), 0.55))
 	var mo := 2.4 + 1.6 * absf(sin(t * 18.0 + ph)) * laugh
 	_ell(R.call(Vector2(6.5, 5.5)), 3.2, mo, Color("6b1414"), true, tilt)
 	_ell(R.call(Vector2(6.5, 5.5 - mo * 0.55)), 2.4, 0.9, Color.WHITE, false, tilt)

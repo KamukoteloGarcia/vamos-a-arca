@@ -291,7 +291,8 @@ const ICONS := {
 	"right": "<path d='M9.5 5l7 7-7 7' fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/>",
 	"jump": "<path d='M5 15l7-7 7 7' fill='none' stroke='#fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/>",
 	"grab": "<path d='M12 3.5v10M7.5 9.5l4.5 4.5 4.5-4.5' S/><path d='M4.5 19.5h15' S/>",
-	"knob": "<circle cx='12' cy='12' r='9' fill='#fff4dc' stroke='#c7861c' stroke-width='2.4'/>",
+	"pin": "<path d='M12 22s-7-6.6-7-11.6a7 7 0 0 1 14 0C19 15.4 12 22 12 22z' fill='#fff'/><circle cx='12' cy='10.2' r='2.6' fill='#5a3418'/>",
+	"knob":"<circle cx='12' cy='12' r='9' fill='#fff4dc' stroke='#c7861c' stroke-width='2.4'/>",
 	"toggle_on": "<rect x='1' y='6' width='22' height='12' rx='6' fill='#4cb85a'/><circle cx='17' cy='12' r='4.6' fill='#fff'/>",
 	"toggle_off": "<rect x='1' y='6' width='22' height='12' rx='6' fill='#5a4a3c'/><circle cx='7' cy='12' r='4.6' fill='#d8cbb8'/>",
 }
@@ -318,16 +319,19 @@ static func touch_texture(icon_name: String, pressed := false, px := 132) -> Tex
 	var key := "touch_%s_%s_%d" % [icon_name, pressed, px]
 	if _icons.has(key):
 		return _icons[key]
+	# Estilo da ilustração oficial: círculo castanho translúcido, aro creme e
+	# seta amarela "gorda" com degradê e contorno laranja.
 	# (o renderizador SVG não aceita rgba(): usar fill-opacity / stroke-opacity)
-	var fill := "fill='#ffc94a' fill-opacity='0.88'" if pressed else "fill='#180e06' fill-opacity='0.38'"
-	var ring := "stroke='#fff4dc' stroke-opacity='%s'" % ("1" if pressed else "0.8")
-	var body: String = String(ICONS.get(icon_name, ICONS["star"])).replace(" S/>", " " + _S + "/>")
-	if pressed:
-		body = body.replace("#fff", "#3b2312")
+	var rot: int = {"right": 0, "left": 180, "jump": -90, "grab": 90}.get(icon_name, 0)
+	var bg := "fill='#5a3418' fill-opacity='%s'" % ("0.8" if pressed else "0.55")
+	var arrow := "<path d='M30 50 H60 V30 L94 60 L60 90 V70 H30 Z' fill='url(#ay)' stroke='#a5570a' stroke-width='5' stroke-linejoin='round'/>" \
+		+ "<path d='M36 54 H64 V42' fill='none' stroke='#fff7c2' stroke-opacity='0.7' stroke-width='3' stroke-linecap='round'/>"
 	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'>" \
-		+ "<circle cx='60' cy='63' r='54' fill='#000' fill-opacity='0.2'/>" \
-		+ "<circle cx='60' cy='60' r='54' %s %s stroke-width='4'/>" % [fill, ring] \
-		+ "<g transform='translate(30 30) scale(2.5)'>%s</g></svg>" % body
+		+ "<defs><linearGradient id='ay' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%s'/><stop offset='1' stop-color='%s'/></linearGradient></defs>" % (["#fff07a", "#ffb800"] if pressed else ["#ffe14a", "#f59f00"]) \
+		+ "<circle cx='60' cy='63' r='54' fill='#000' fill-opacity='0.25'/>" \
+		+ "<circle cx='60' cy='60' r='53' %s stroke='#f6ecd8' stroke-width='6'/>" % bg \
+		+ "<circle cx='60' cy='60' r='47' fill='none' stroke='#2a1608' stroke-opacity='0.35' stroke-width='3'/>" \
+		+ "<g transform='rotate(%d 60 60)%s'>%s</g></svg>" % [rot, " translate(0 2)" if pressed else "", arrow]
 	var img := Image.new()
 	var tex: Texture2D = null
 	if img.load_svg_from_string(svg, px / 120.0) == OK:

@@ -51,7 +51,10 @@ var splashes: Array = []
 var flash := 0.0
 var bolt := PackedVector2Array()
 var state := "menu"
-var pause_btn: Button
+var pause_btn: BaseButton
+var sign_t := 6.0
+const STORM := false   # dia de sol depois do dilúvio (igual à ilustração)
+const REF := "res://assets/ui/ref/%s.png"
 var pause_ui: Control
 var menu_ui: Control
 var win_ui: Control
@@ -159,7 +162,17 @@ func _make_ui() -> void:
 		[UiKit.button("Começar", _on_play, "primary", "play", big, 26), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.55, 44)
 	pause_ui = UiKit.modal("Pausa", "", [UiKit.button("Continuar", _on_continue, "primary", "play", big, 26),
 		UiKit.button("Recomeçar", _on_new, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.6, 50)
-	pause_btn = UiKit.icon_button("pause", func(): set_state("paused"), "secondary", 58)
+	var pb := TextureButton.new()
+	pb.texture_normal = load(REF % "pause")
+	pb.ignore_texture_size = true
+	pb.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	pb.custom_minimum_size = Vector2(58, 58)
+	pb.size = Vector2(58, 58)
+	pb.focus_mode = Control.FOCUS_NONE
+	pb.pressed.connect(func():
+		Game.sfx("click")
+		set_state("paused"))
+	pause_btn = pb
 	win_ui = UiKit.modal("Parabéns!", "Completaste as 3 fases e todos os animais estão na Arca!",
 		[UiKit.button("Jogar de novo", _on_new, "primary", "restart", big, 24), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.35, 60)
 	lose_ui = UiKit.modal("Tempo esgotado!", "Não deu tempo de organizar todos os animais.",
@@ -371,8 +384,9 @@ func _process(delta: float) -> void:
 			splashes.remove_at(k)
 	flash = maxf(0.0, flash - delta)
 	if flash <= 0.0 and randf() < 0.003:
-		flash = 0.3
-		Game.sfx("thunder", randf_range(0.8, 1.1))
+		flash = 0.3 if STORM else 0.0
+		if STORM:
+			Game.sfx("thunder", randf_range(0.8, 1.1))
 		bolt = PackedVector2Array()
 		var bx := randf_range(80.0, 880.0)
 		var by := 60.0
@@ -382,6 +396,7 @@ func _process(delta: float) -> void:
 			by += randf_range(25.0, 45.0)
 	if playing:
 		mt -= delta
+		sign_t = maxf(0.0, sign_t - delta)
 	if playing and score < total:
 		time_left -= delta
 		if time_left <= 0.0:
@@ -408,9 +423,12 @@ func txt(s: String, cx: float, y: float, size: int, col := Color.WHITE) -> void:
 	draw_string(font, Vector2(cx - 300.0, y), s, HORIZONTAL_ALIGNMENT_CENTER, 600.0, size, col)
 
 func plate(s: String, px: float, py: float, w: float, col: Color, h := 30.0, fs := 16) -> void:
-	draw_rect(Rect2(px, py, w, h), col)
-	draw_rect(Rect2(px, py, w, h), Color(0, 0, 0, 0.3), false)
-	txt(s, px + w / 2.0, py + h * 0.7, fs)
+	var r := Rect2(px, py, w, h)
+	draw_style_box(_sb(col, int(minf(h * 0.5, 14.0)), col.darkened(0.45), 2), r)
+	draw_rect(Rect2(px + 8.0, py + 3.0, maxf(0.0, w - 16.0), 2.0), Color(1, 1, 1, 0.25))
+	var p := Vector2(px, py + h * 0.5 + fs * 0.36)
+	draw_string_outline(font, p, s, HORIZONTAL_ALIGNMENT_CENTER, w, fs, maxi(3, fs / 4), Color("2a1406"))
+	draw_string(font, p, s, HORIZONTAL_ALIGNMENT_CENTER, w, fs, Color.WHITE)
 
 func wave(y0: float, amp: float, fq: float, sp: float, col: Color) -> void:
 	var pts := PackedVector2Array()
@@ -568,65 +586,71 @@ func star(p: Vector2, s: float, col: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(r, -r), p + Vector2(s, 0), p + Vector2(r, r), p + Vector2(0, s), p + Vector2(-r, r), p + Vector2(-s, 0), p + Vector2(-r, -r)]), col)
 
 func _draw() -> void:
-	# céu noturno (cobre o ecrã inteiro, mesmo fora dos 960x540)
+	# céu de sol (cobre o ecrã inteiro, mesmo fora dos 960x540)
 	var vs := get_viewport_rect().size
-	draw_polygon(PackedVector2Array([Vector2(-ox, -oy), Vector2(vs.x - ox, -oy), Vector2(vs.x - ox, 470), Vector2(-ox, 470)]), PackedColorArray([Color("070b1f"), Color("070b1f"), Color("22305f"), Color("22305f")]))
-	for k in 45:
-		var sa := 0.45 + 0.45 * sin(t * 2.0 + k)
-		draw_circle(Vector2(fposmod(k * 97.3, 960.0), fposmod(k * 53.7, 280.0) + 8.0), 1.4, Color(1, 1, 0.9, sa))
-	draw_circle(Vector2(840, 120), 30.0, Color("f4f1d0"))
-	draw_circle(Vector2(852, 112), 27.0, Color("0c1230"))
-	for k in 4:
-		var cx := fposmod(t * (8.0 + k * 3.0) + k * 260.0, 1200.0) - 120.0
-		var cy := 55.0 + k * 45.0
-		for o in [Vector2(-30, 6), Vector2(0, -6), Vector2(30, 6), Vector2(0, 10)]:
-			draw_circle(Vector2(cx, cy) + o, 26.0, Color(0.14, 0.17, 0.28, 0.95))
-	if flash > 0.0:
-		draw_rect(Rect2(0, 0, 960, 470), Color(0.75, 0.8, 1.0, flash * 1.5))
-		if bolt.size() > 1:
-			draw_polyline(bolt, Color(1, 1, 0.85), 3.0)
-	wave(452.0, 5.0, 0.02, 1.5, Color("16406b"))
+	draw_polygon(PackedVector2Array([Vector2(-ox, -oy), Vector2(vs.x - ox, -oy), Vector2(vs.x - ox, 470), Vector2(-ox, 470)]), PackedColorArray([Color("2a8af0"), Color("2a8af0"), Color("bfe9ff"), Color("bfe9ff")]))
+	for r in [120.0, 80.0, 54.0]:
+		draw_circle(Vector2(860, 70), r, Color(1, 0.93, 0.6, 0.12), true, -1.0, true)
+	draw_circle(Vector2(860, 70), 38.0, Color("fff2a0"), true, -1.0, true)
+	draw_circle(Vector2(860, 70), 32.0, Color("ffd84a"), true, -1.0, true)
+	var rcols := [Color("ff5a5a"), Color("ffa23a"), Color("ffe14d"), Color("5fd068"), Color("4aa3ff"), Color("9b6bff")]
+	for i in rcols.size():
+		var rc: Color = rcols[i]
+		rc.a = 0.55
+		draw_arc(Vector2(480, 470), 470.0 - i * 13.0, PI, TAU, 96, rc, 13.0, true)
+	for k in 5:
+		var cx := fposmod(t * (8.0 + k * 3.0) + k * 260.0, 1200.0 + ox * 2.0) - 120.0 - ox
+		var cy := 40.0 + (k % 3) * 34.0
+		for o in [Vector2(-30, 12), Vector2(0, 14), Vector2(30, 12)]:
+			draw_circle(Vector2(cx, cy) + o, 22.0, Color(0.78, 0.85, 0.95, 0.9), true, -1.0, true)
+		for o in [Vector2(-30, 6), Vector2(-8, -8), Vector2(18, -4), Vector2(32, 6)]:
+			draw_circle(Vector2(cx, cy) + o, 22.0, Color(1, 1, 1, 0.95), true, -1.0, true)
+	for k in 3:
+		var dx := fposmod(t * 50.0 + k * 300.0, 1100.0 + ox * 2.0) - 80.0 - ox
+		var dy := 90.0 + k * 22.0 + sin(t * 2.0 + k) * 6.0
+		var fl := sin(t * 10.0 + k) * 7.0
+		draw_colored_polygon(PackedVector2Array([Vector2(dx - 14, dy - fl), Vector2(dx, dy), Vector2(dx + 14, dy - fl), Vector2(dx, dy + 4)]), Color.WHITE)
+		draw_circle(Vector2(dx + 4, dy), 4.0, Color.WHITE, true, -1.0, true)
+	wave(452.0, 5.0, 0.02, 1.5, Color("38b6ff"))
 	# ---- arca (balança nas ondas) ----
 	var bob := sin(t * 1.3) * 3.0
 	ark_xf = Transform2D(sin(t * 0.9) * 0.008, Vector2(480, 300 + bob)) * Transform2D(0.0, Vector2(-480, -300))
 	draw_set_transform_matrix(ark_xf)
 	var roof := PackedVector2Array([Vector2(290, 124), Vector2(345, 62), Vector2(615, 62), Vector2(670, 124)])
-	draw_colored_polygon(roof, Color("8b5a2b"))
+	draw_colored_polygon(roof, Color("a0612f"))
 	for ry in [78, 94, 110]:
-		draw_line(Vector2(300 + (110 - ry) * 0.5, ry), Vector2(660 - (110 - ry) * 0.5, ry), Color("5b3418"), 2.0)
+		draw_line(Vector2(300 + (110 - ry) * 0.5, ry), Vector2(660 - (110 - ry) * 0.5, ry), Color("7a4523"), 2.0)
 	draw_polyline(roof, Color("2a180a"), 4.0)
 	draw_rect(Rect2(455, 84, 50, 26), Color("2a180a"))
 	draw_rect(Rect2(459, 88, 42, 18), Color("f3c266"))
-	draw_colored_polygon(hull, Color("7a4a24"))
+	draw_colored_polygon(hull, Color("bb7a3e"))
 	var outline := hull.duplicate()
 	outline.append(hull[0])
 	draw_polyline(outline, Color("2a180a"), 5.0)
-	draw_rect(Rect2(15, 130, 930, 302), Color("3a2210"))
+	draw_rect(Rect2(15, 130, 930, 302), Color("9a5f2e"))
 	for vx in range(45, 945, 40):
-		draw_line(Vector2(vx, 130), Vector2(vx, 432), Color("2f1b0d"), 2.0)
-	draw_rect(Rect2(15, 432, 930, 30), Color("5b3418"))
+		draw_line(Vector2(vx, 130), Vector2(vx, 432), Color("84501f"), 2.0)
+	draw_rect(Rect2(15, 432, 930, 30), Color("c08045"))
 	for sx2 in range(60, 945, 60):
-		draw_line(Vector2(sx2, 432), Vector2(sx2, 462), Color("3a2210"), 2.0)
+		draw_line(Vector2(sx2, 432), Vector2(sx2, 462), Color("8a5226"), 2.0)
 	for kk in range(1, 5):
 		var pl := PackedVector2Array()
 		for i in range(6, 19):
 			pl.append(hull_bot[i] + Vector2(0, -kk * 11.0))
-		draw_polyline(pl, Color("5b3418"), 2.0)
-	draw_polyline(hull_top, Color("b07a3f"), 5.0)
-	draw_colored_polygon(hull, Color(0, 0.03, 0.15, 0.32))
-	draw_colored_polygon(roof, Color(0, 0.03, 0.15, 0.3))
+		draw_polyline(pl, Color("8f5a2c"), 2.0)
+	draw_polyline(hull_top, Color("e0a660"), 5.0)
 	draw_circle(Vector2(480, 97), 45.0, Color(1, 0.8, 0.4, 0.12))
 	# estrutura das baias
 	var half := ncols / 2.0 * PW
 	for row in nrows:
 		var by := pen_box(row).x
 		var bh := pen_box(row).y + (0.0 if nrows == 2 else 2.0)
-		draw_rect(Rect2(PX - 4, by - 8, ncols * PW + 8, 8), Color("7a4a24"))
+		draw_rect(Rect2(PX - 4, by - 8, ncols * PW + 8, 8), Color("6b3d1c"))
 		for i in ncols + 1:
-			draw_rect(Rect2(PX + i * PW - 2, by - 8, 4, bh + 8), Color("7a4a24"))
-	draw_rect(Rect2(PX + half - 5, 130, 10, 302), Color("7a4a24"))
-	plate("Domésticos", PX + half / 2.0 - 112.5, 138, 225, Color("2e9c3c"))
-	plate("Selvagens", PX + half + half / 2.0 - 112.5, 138, 225, Color("e08a10"))
+			draw_rect(Rect2(PX + i * PW - 2, by - 8, 4, bh + 8), Color("6b3d1c"))
+	draw_rect(Rect2(PX + half - 5, 130, 10, 302), Color("6b3d1c"))
+	plate("Domésticos", PX + half / 2.0 - 112.5, 136, 225, Color("3fa84a"), 32.0, 18)
+	plate("Selvagens", PX + half + half / 2.0 - 112.5, 136, 225, Color("f08a1c"), 32.0, 18)
 	var under := slot_under() if carry != -1 else -1
 	var sc := 0.36 if nrows == 2 else (0.5 if PW <= 75.0 else 0.8)
 	var offa := 14.0 if nrows == 2 else 24.0
@@ -638,7 +662,7 @@ func _draw() -> void:
 		var ox := sin(shake[s] * 60.0) * 5.0 if shake[s] > 0.0 else 0.0
 		var px: float = PX + float(slot_col[s]) * PW + ox
 		var bot := box.x + box.y
-		draw_rect(Rect2(px + 3, box.x, PW - 6, box.y), Color("a33333") if shake[s] > 0.0 else Color("4a2f17"))
+		draw_rect(Rect2(px + 3, box.x, PW - 6, box.y), Color("c84a3a") if shake[s] > 0.0 else Color("6e4420"))
 		var hh := 12.0 if nrows == 1 else 8.0
 		draw_rect(Rect2(px + 3, bot - hh, PW - 6, hh), Color("d9a441"))
 		for j in int((PW - 16.0) / 8.0):
@@ -652,23 +676,23 @@ func _draw() -> void:
 			draw_animal(sp, anim_xf(sp, Vector2(px + PW * 0.70, bot - offb), 1.7, -1.0, pp), sc)
 		else:
 			txt("?", px + PW / 2.0, box.x + box.y * 0.6, 32 if nrows == 1 else 20, Color(1, 1, 1, 0.25))
-		plate(NAMES[sp], px + 3, pg.x, PW - 6, Color("8a5a2a"), pg.y, 16 if nrows == 1 else 10)
+		plate(NAMES[sp], px + 3, pg.x, PW - 6, Color("b9773e"), pg.y, 16 if nrows == 1 else 10)
 	# lanterna central
 	draw_line(Vector2(480, 130), Vector2(480, 142), Color("2a180a"), 2.0)
 	for r in [110.0, 75.0, 45.0]:
 		draw_circle(Vector2(480, 150), r, Color(1, 0.75, 0.3, 0.06))
 	draw_rect(Rect2(473, 140, 14, 18), Color("ffcf5a"))
 	# caixa com o próximo animal
-	draw_rect(Rect2(CX - 30, GY - 30, 60, 30), Color("c8782a"))
-	draw_rect(Rect2(CX - 30, GY - 30, 60, 30), Color("5b3418"), false, 3.0)
+	var crate: Texture2D = load(REF % "crate")
+	draw_texture_rect(crate, Rect2(CX - 32, GY - 34, 64, 36), false)
 	if cur != -1:
 		var hop := absf(sin(t * 3.0))
 		var sq := 1.0 - (1.0 - hop) * 0.08
 		var lx := Transform2D(Vector2(1.0 / sq, 0), Vector2(0, sq), Vector2(CX, GY - 30 - hop * 14.0))
 		draw_animal(cur, lx, 0.7)
 		if carry == -1 and absf(pos.x - CX) < 55.0:
-			draw_rect(Rect2(CX - 14, GY - 122, 28, 24), Color("ffd23f"))
-			txt("E", CX, GY - 104, 18, Color("3a2210"))
+			draw_style_box(_sb(Color("ffd23f"), 12, Color("a5570a"), 2), Rect2(CX - 16, GY - 124, 32, 28))
+			txt("E", CX, GY - 103, 18, Color("3a2210"))
 	# Noé
 	var moving := state == "play" and Input.get_axis("move_left", "move_right") != 0.0 and pos.y >= GY
 	var nb := absf(sin(t * 11.0)) * 3.0 if moving else 0.0
@@ -696,40 +720,44 @@ func _draw() -> void:
 		star(p["p"], p["s"] * (0.5 + a * 0.5), col)
 	# ---- fora da arca ----
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	wave(478.0, 7.0, 0.03, -2.0, Color("0e2f57"))
-	# chuva (só por fora: a arca fica à frente da chuva)
-	var hs: PackedVector2Array = ark_xf * hull
-	var rs: PackedVector2Array = ark_xf * roof
-	for d in drops:
-		var dv: Vector3 = d
-		if Geometry2D.is_point_in_polygon(Vector2(dv.x, dv.y), hs) or Geometry2D.is_point_in_polygon(Vector2(dv.x, dv.y), rs):
-			continue
-		draw_line(Vector2(dv.x, dv.y), Vector2(dv.x + 2.2, dv.y - 13.0), Color(0.7, 0.8, 1.0, 0.5), 1.5)
-	for sp2 in splashes:
-		var sl: float = sp2["l"]
-		if Geometry2D.is_point_in_polygon(sp2["p"], hs):
-			continue
-		draw_arc(sp2["p"], 2.0 + (0.4 - sl) * 25.0, PI, TAU, 8, Color(0.8, 0.9, 1.0, sl * 2.0), 1.5)
-	if flash > 0.0:
-		draw_rect(Rect2(0, 0, 960, 540), Color(1, 1, 1, flash * 0.3))
-	# HUD
+	wave(478.0, 7.0, 0.03, -2.0, Color("1f8fe0"))
+	# (sem chuva: é o dia de sol depois do dilúvio – ver STORM)
+	# HUD (peças da ilustração oficial)
 	if state != "menu":
-		var dark := Color(0.08, 0.05, 0.03, 0.78)
-		draw_style_box(_sb(dark, 16, UiKit.GOLD_DARK, 2), Rect2(12, 10, 250, 58))
-		draw_string(font, Vector2(26, 35), "NÍVEL 2 · Arca", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UiKit.GOLD)
-		draw_string(UiKit.font(600), Vector2(26, 56), "Organiza os animais", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiKit.CREAM)
+		var top := 6.0
+		_wood(Rect2(42, top + 8, 150, 50))
+		_out(Vector2(82, top + 31), "Nível 2", 19, Color("ffd54a"))
+		draw_texture_rect(UiKit.icon("pin", 16), Rect2(80, top + 37, 14, 16), false)
+		_out(Vector2(97, top + 52), "Arca", 15, Color.WHITE)
+		draw_texture_rect(load(REF % "portrait"), Rect2(4, top, 72, 72), false)
+		_wood(Rect2(214, top + 8, 286, 50))
+		draw_texture_rect(load(REF % "paw"), Rect2(206, top + 1, 64, 64), false)
+		_out(Vector2(268, top + 29), "Espécies", 14, Color.WHITE)
+		_out(Vector2(268, top + 53), "%d/%d" % [score, total], 22, Color("ffd54a"))
+		_out(Vector2(372, top + 42), "Fase %d/3" % (phase + 1), 19, Color.WHITE)
 		var low := time_left < 10.0 and score < total
 		var blink := low and fmod(t, 1.0) < 0.5
-		draw_style_box(_sb(Color(0.5, 0.08, 0.08, 0.88) if low else dark, 16, Color("ff8a8a") if low else UiKit.GOLD_DARK, 2), Rect2(392, 12, 140, 42))
-		draw_texture(UiKit.icon("clock", 22), Vector2(404, 22), Color("ffb0b0") if blink else UiKit.CREAM)
-		draw_string(font, Vector2(434, 41), fmt(time_left), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("ffd0d0") if blink else Color.WHITE)
-		draw_style_box(_sb(dark, 16, UiKit.GOLD_DARK, 2), Rect2(542, 12, 330, 42))
-		draw_string(font, Vector2(556, 40), "Fase %d/3  ·  Espécies %d/%d" % [phase + 1, score, total], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UiKit.GOLD)
+		_wood(Rect2(514, top + 10, 120, 46))
+		draw_texture_rect(load(REF % "clock"), Rect2(516, top + 13, 40, 40), false)
+		_out(Vector2(562, top + 42), fmt(time_left), 21, Color("ff8a8a") if blink else Color.WHITE)
+		if sign_t > 0.0 and state == "play":
+			var a2 := clampf(minf(sign_t, 6.0 - sign_t) * 3.0, 0.0, 1.0)
+			draw_texture_rect(load(REF % "sign"), Rect2(6 - (1.0 - a2) * 40.0, 84, 220, 78), false, Color(1, 1, 1, a2))
 		if state != "win" and (mt > 0.0 or score == total):
-			var w := minf(font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 48.0, 600.0)
-			var r := Rect2(480.0 - w * 0.5, 488, w, 40)
-			draw_style_box(_sb(Color(0.06, 0.1, 0.18, 0.9), 20, Color(UiKit.GOLD, 0.8), 2), r)
-			draw_string(font, Vector2(r.position.x, 514), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 15, Color.WHITE)
+			var w := minf(font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 52.0, 600.0)
+			var r := Rect2(480.0 - w * 0.5, 486, w, 42)
+			draw_style_box(_sb(Color(0.35, 0.2, 0.09, 0.94), 21, Color(0.78, 0.57, 0.25), 3), r)
+			draw_string_outline(font, Vector2(r.position.x, 513), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 15, 5, Color("2a1406"))
+			draw_string(font, Vector2(r.position.x, 513), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 15, Color(1, 0.95, 0.8))
+
+func _wood(r: Rect2) -> void:
+	draw_style_box(_sb(Color(0.16, 0.09, 0.03, 0.45), 28, Color.TRANSPARENT, 0), r.grow(3.0))
+	draw_style_box(_sb(Color("5a3216"), 26, Color("c8913f"), 3), r)
+	draw_rect(Rect2(r.position + Vector2(14, 5), Vector2(r.size.x - 28.0, 3.0)), Color(1, 0.85, 0.6, 0.18))
+
+func _out(p: Vector2, s: String, fs: int, col: Color) -> void:
+	draw_string_outline(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color("2a1406"))
+	draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 var _sb_cache := {}
 func _sb(bg: Color, radius: int, border: Color, bw: int) -> StyleBoxFlat:
