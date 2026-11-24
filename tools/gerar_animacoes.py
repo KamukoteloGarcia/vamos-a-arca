@@ -86,7 +86,11 @@ def split(a):
     arm = np.array(m) > 0
     m2 = Image.new("L", (W, H), 0)
     ImageDraw.Draw(m2).polygon(ARM_R_POLY, fill=255)
-    arm_r = (np.array(m2) > 0) & ~(feet & (left | right))
+    yy = np.arange(H)[:, None]
+    # abaixo da manga, a túnica pertence ao corpo (só a mão e o cajado rodam)
+    xx = np.arange(W)[None, :]
+    robe_zone = robe & (yy > 520) & (yy < 712) & (xx < 652)
+    arm_r = (np.array(m2) > 0) & ~(feet & (left | right)) & ~robe_zone
 
     def take(mask):
         p = a.copy()
@@ -115,9 +119,54 @@ def layer(arr, dx=0.0, dy=0.0, rot=0.0, pivot=(0, 0)):
     return out
 
 
-def compose(parts, size, body_dy=0.0, arm_rot=0.0, joint=None, arm_r_rot=0.0):
+# canelas (pintadas): do "joelho" escondido sob a túnica até ao tornozelo de cada pé
+SHIN = {"l": {"knee": (240, 690), "ankle": (245, 760), "w": 62},
+        "r": {"knee": (478, 735), "ankle": (478, 792), "w": 60}}
+HEM_Y = 560   # a túnica balança abaixo desta linha (cintura)
+
+
+def draw_shin(img, knee, ankle, w, skin):
+    """Canela com sombreado (cor de pele, borda escura e luz)."""
+    d = ImageDraw.Draw(img)
+    kx, ky = knee
+    ax, ay = ankle
+    ang = math.atan2(ay - ky, ax - kx)
+    nx, ny = -math.sin(ang), math.cos(ang)
+
+    def quad(wk, wa):
+        return [(kx + nx * wk, ky + ny * wk), (ax + nx * wa, ay + ny * wa), (ax - nx * wa, ay - ny * wa), (kx - nx * wk, ky - ny * wk)]
+    dark = tuple(int(c * 0.72) for c in skin[:3]) + (255,)
+    light = tuple(min(255, int(c * 1.08)) for c in skin[:3]) + (255,)
+    d.polygon(quad(w * 0.5 + 4, w * 0.44 + 4), fill=dark)
+    d.polygon(quad(w * 0.5, w * 0.44), fill=tuple(skin[:3]) + (255,))
+    d.polygon([(kx + nx * w * 0.1, ky + ny * w * 0.1), (ax + nx * w * 0.08, ay + ny * w * 0.08),
+               (ax + nx * w * 0.3, ay + ny * w * 0.3), (kx + nx * w * 0.32, ky + ny * w * 0.32)], fill=light)
+
+
+def sway_lower(img, k):
+    """A túnica balança: inclina a parte de baixo do corpo (abaixo de HEM_Y)."""
+    if abs(k) < 1e-3:
+        return img
+    W, H = img.size
+    sheared = img.transform((W, H), Image.AFFINE, (1, -k, HEM_Y * k, 0, 1, 0), resample=Image.BICUBIC)
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rectangle((0, HEM_Y, W, H), fill=255)
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.paste(img.crop((0, 0, W, HEM_Y)), (0, 0))
+    return Image.alpha_composite(out, Image.composite(sheared, Image.new("RGBA", (W, H), (0, 0, 0, 0)), mask))
+
+
+def compose(parts, size, body_dy=0.0, arm_rot=0.0, joint=None, arm_r_rot=0.0, sway=0.0, skin=(240, 176, 134)):
     out = Image.new("RGBA", size, (0, 0, 0, 0))
     fl, fr = parts["fl"], parts["fr"]
+    # canelas (atrás de tudo): ligam a túnica a cada pé e mostram o joelho a dobrar
+    shins = Image.new("RGBA", size, (0, 0, 0, 0))
+    for side, f in (("r", fr), ("l", fl)):
+        sh = SHIN[side]
+        knee = (sh["knee"][0] + sway * (sh["knee"][1] - HEM_Y), sh["knee"][1] + body_dy)
+        ankle = (sh["ankle"][0] + f[1], sh["ankle"][1] + f[2])
+        draw_shin(shins, knee, ankle, sh["w"], skin)
+    out = Image.alpha_composite(out, shins)
     out = Image.alpha_composite(out, layer(fr[0], fr[1], fr[2]))
     out = Image.alpha_composite(out, layer(fl[0], fl[1], fl[2]))
     piv = (SHOULDER[0], SHOULDER[1] + body_dy)
@@ -128,7 +177,7 @@ def compose(parts, size, body_dy=0.0, arm_rot=0.0, joint=None, arm_r_rot=0.0):
         out = Image.alpha_composite(out, j)
     piv_r = (SHOULDER_R[0], SHOULDER_R[1] + body_dy)
     out = Image.alpha_composite(out, layer(parts["arm_r"], 0, body_dy, arm_r_rot, piv_r))
-    out = Image.alpha_composite(out, layer(parts["body"], 0, body_dy))
+    out = Image.alpha_composite(out, sway_lower(layer(parts["body"], 0, body_dy), sway))
     return out
 
 
@@ -155,59 +204,71 @@ def palm_after(rot, body_dy=0.0):
     return SHOULDER[0] + nx, SHOULDER[1] + ny + body_dy
 
 
-def walk_pose(i, stride=110, lift=80):
-    """Um pé SEMPRE no ar (fase desfasada meio passo); braços ao contrário das pernas."""
+def gait(i, stride, lift, bob_amp):
+    """Ciclo de passos: um pé SEMPRE no ar; o pé no ar avança, o do chão recua."""
     p = (i + 0.5) / 8 * math.tau
     lx, ly = -math.cos(p) * stride, -max(0.0, math.sin(p)) * lift
     rx, ry = math.cos(p) * stride, -max(0.0, -math.sin(p)) * lift
-    bob = -abs(math.sin(p)) * 14 + 6
+    bob = -abs(math.sin(p)) * bob_amp + bob_amp * 0.4
     return p, lx, ly, rx, ry, bob
 
 
-def frames_for(a, outdir, noe=True):
+def frames_for(a, outdir, noe=True, skin=(240, 176, 134)):
     os.makedirs(outdir, exist_ok=True)
     H, W = a.shape[:2]
     size = (W, H)
     body, arm, arm_r, fl, fr = split(a)
+    cbody = split(close_eyes(a))[0]
     joint = tuple(int(c) for c in a[SHOULDER[1] + 30, SHOULDER[0] - 10, :4])
 
-    def P(lx=0, ly=0, rx=0, ry=0, b=None):
-        return {"body": body if b is None else b, "arm": arm, "arm_r": arm_r, "fl": (fl, lx, ly), "fr": (fr, rx, ry)}
+    def frame(name, lx=0, ly=0, rx=0, ry=0, bdy=0.0, rl=0.0, rr=0.0, sway=0.0, closed=False):
+        parts = {"body": cbody if closed else body, "arm": arm, "arm_r": arm_r, "fl": (fl, lx, ly), "fr": (fr, rx, ry)}
+        normalize(compose(parts, size, bdy, rl, joint, rr, sway, skin)).save(os.path.join(outdir, name + ".png"))
 
-    def save(img, name):
-        normalize(img).save(os.path.join(outdir, name + ".png"))
-
-    save(compose(P(), size), "idle")
-    # caminhar como uma pessoa
+    frame("idle")
+    # WALK: passos médios, braços ao contrário das pernas, túnica a balançar
     for i in range(8):
-        p, lx, ly, rx, ry, bob = walk_pose(i)
+        p, lx, ly, rx, ry, bob = gait(i, 95, 60, 12)
         if noe:
-            rot_l, rot_r = 20 * math.cos(p), -18 * math.cos(p)
-        else:  # zombador: braço levantado a apontar e a abanar (a gozar)
-            rot_l, rot_r = -30 + 16 * math.sin(p * 2), -14 * math.cos(p)
-        save(compose(P(lx, ly, rx, ry), size, bob, rot_l, joint, rot_r), f"run_{i}")
+            frame(f"walk_{i}", lx, ly, rx, ry, bob, 16 * math.cos(p), -15 * math.cos(p), 0.06 * math.cos(p))
+        else:  # zombador: braço a apontar e a abanar enquanto anda
+            frame(f"walk_{i}", lx, ly, rx, ry, bob, -30 + 16 * math.sin(p * 2), -12 * math.cos(p), 0.06 * math.cos(p))
     if not noe:
+        # LAUGH: parado a gargalhar, dobra-se e aponta com o braço a abanar
+        for i in range(8):
+            p = i / 8 * math.tau
+            frame(f"laugh_{i}", 8, -abs(math.sin(p * 2)) * 10, -8, 0, 8 + abs(math.sin(p * 2)) * 10,
+                  -34 + 18 * math.sin(p * 2), 6 * math.sin(p), 0.03 * math.sin(p * 2))
         print("frames em", outdir)
         return
-    cbody = split(close_eyes(a))[0]
-    save(compose(P(b=cbody), size), "blink")
-    save(compose(P(b=cbody), size, 6, 8, joint, -4), "sleep")
-    # saltar: (pés afastados, pés levantados, corpo, braço aberto, braço do cajado)
-    jump = [(0, 0, 18, 0, 0), (20, -20, 6, -10, 6), (45, -75, -10, -30, 12), (55, -95, -16, -36, 14),
-            (55, -100, -18, -38, 14), (50, -95, -16, -32, 10), (-30, -12, -4, -14, -6), (0, 0, 16, 4, 0)]
-    for i, (sp, lift, bdy, ar, arr) in enumerate(jump):
-        save(compose(P(sp, lift, -sp, lift), size, bdy, ar, joint, arr), f"jump_{i}")
-    # comemorar: braço a acenar, cajado no ar, pés a dançar
+    # RUN: passos largos, pés bem levantados, braços com grande balanço, mais salto do corpo
+    for i in range(8):
+        p, lx, ly, rx, ry, bob = gait(i, 150, 110, 22)
+        frame(f"run_{i}", lx, ly, rx, ry, bob, 30 * math.cos(p), -26 * math.cos(p), 0.10 * math.cos(p))
+    frame("blink", closed=True)
+    frame("sleep", bdy=8, rl=10, rr=-5, closed=True)
+    # JUMP: 0 preparação (agacha) | 1 impulso | 2-3 a subir (pernas dobradas) | 4-5 topo | 6 a cair | 7 aterragem
+    jump = [(25, 0, 26, 14, -10, 0.0), (15, -15, -6, -18, 10, 0.02), (40, -85, -12, -36, 16, 0.05), (45, -100, -16, -40, 18, 0.06),
+            (45, -110, -18, -42, 18, 0.06), (40, -100, -16, -36, 14, 0.05), (-30, -25, -6, -26, 8, -0.04), (30, 0, 28, 12, -8, 0.0)]
+    for i, (sp, lift, bdy, rl, rr, sw) in enumerate(jump):
+        frame(f"jump_{i}", sp, lift, -sp, lift if i < 6 else 0, bdy, rl, rr, sw)
+    # COLLECT: inclina-se, o braço vai buscar e levanta (recolha)
+    col = [(0, 0, 0, 0), (12, -10, 12, 4), (20, -40, 16, 8), (16, -66, 10, 10), (8, -44, 4, 6), (0, -12, 0, 2)]
+    for i, (bdy, rl, step, rr) in enumerate(col):
+        frame(f"collect_{i}", step * 2, 0, -step, 0, bdy, rl, rr, 0.03)
+    # HIT: susto (olhos fechados, braços no ar)
+    frame("hit", 18, -20, -18, 0, -8, -48, 22, 0.05, closed=True)
+    # CELEB: braço a acenar, cajado no ar, pés a dançar
     for i in range(8):
         p = i / 8 * math.tau
-        save(compose(P(14, -max(0.0, math.sin(p)) * 45, -14, -max(0.0, -math.sin(p)) * 45), size,
-                     -abs(math.sin(p)) * 14, -35 - math.sin(p * 2) * 18, joint, 10 + 6 * math.sin(p * 2)), f"celeb_{i}")
-    # carregar: braço levantado com a palma para cima (a andar e parado)
+        frame(f"celeb_{i}", 14, -max(0.0, math.sin(p)) * 45, -14, -max(0.0, -math.sin(p)) * 45,
+              -abs(math.sin(p)) * 14, -35 - math.sin(p * 2) * 18, 10 + 6 * math.sin(p * 2), 0.04 * math.sin(p))
+    # CARRY: braço levantado com a palma para cima (a andar e parado)
     carry = -62
     for i in range(8):
-        p, lx, ly, rx, ry, bob = walk_pose(i, 95, 70)
-        save(compose(P(lx, ly, rx, ry), size, bob, carry + 3 * math.sin(p), joint, -12 * math.cos(p)), f"carry_{i}")
-    save(compose(P(), size, 0, carry, joint), "carry_idle")
+        p, lx, ly, rx, ry, bob = gait(i, 90, 60, 12)
+        frame(f"carry_{i}", lx, ly, rx, ry, bob, carry + 3 * math.sin(p), -14 * math.cos(p), 0.06 * math.cos(p))
+    frame("carry_idle", rl=carry)
     px, py = palm_after(carry)
     fx, fy = to_frame_xy(px, py, size)
     print("PALMA (frame 304x272) =", round(fx, 1), round(fy, 1))
@@ -240,7 +301,8 @@ def main():
     a = np.array(Image.open(SRC).convert("RGBA")).astype(np.float32)
     frames_for(a, "assets/noe/frames")
     for i, look in enumerate(LOOKS):
-        frames_for(recolor(a, look), f"assets/people/{i}/frames", noe=False)
+        skin = tuple(int(c * look["skin"]) for c in (240, 176, 134))
+        frames_for(recolor(a, look), f"assets/people/{i}/frames", noe=False, skin=skin)
 
 
 if __name__ == "__main__":

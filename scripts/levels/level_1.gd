@@ -34,7 +34,9 @@ const CAM_SMOOTH := 8.0         # suavidade da câmara (maior = cola mais ao No�
 const PIXEL_ART := false        # true = imagens sem suavização (pixel art nítido)
 
 # Noé (movimento)
-const WALK_SPEED := 380.0       # velocidade a andar (px/s)
+const WALK_SPEED := 300.0       # velocidade a andar (px/s)
+const RUN_SPEED := 430.0        # velocidade a correr (depois de manter a direção RUN_AFTER s)
+const RUN_AFTER := 0.5
 const JUMP_SPEED := -740.0      # força do salto (mais negativo = salta mais alto)
 const GRAVITY := 1000.0
 const COYOTE_TIME := 0.10       # tolerância para saltar logo depois de sair da borda
@@ -234,6 +236,8 @@ var coin_count := 0
 var sign_t := 0.0                 # placa "Ajuda Noé..." no início
 var trail: Array = []             # caminho do Noé (os animais resgatados seguem-no)
 var idle_t := 0.0                 # tempo parado (depois de 5 s, o Noé adormece)
+var run_hold := 0.0               # há quanto tempo mantém a direção (para começar a correr)
+var noe_anim := NoeAnimator.new() # máquina de estados da animação do Noé
 const MOCKS := ["HA HA HA!", "Um barco sem mar?!", "Chuva? Que piada!", "Olha o velho Noé!", "Onde está a água?", "HI HI HI!"]
 const REF := "res://assets/ui/ref/%s.png"   # peças recortadas da ilustração oficial
 var msg := ""
@@ -365,6 +369,8 @@ func _make_coins() -> void:
 		x += 430.0
 
 func _start_level() -> void:
+	noe_anim.reset()
+	run_hold = 0.0
 	_make_coins()
 	coin_count = 0
 	sign_t = 6.0
@@ -550,6 +556,7 @@ func _process(delta: float) -> void:
 		"flood": _update_flood(delta)
 		"ark": _update_ark(delta)
 	_update_effects(delta)
+	_update_noe_anim(delta)
 	# Câmara: Noé fica sempre no CENTRO do ecrã (vês tanto à frente como atrás)
 	var target := clampf(pos.x - view_w * 0.5, 0.0, maxf(0.0, WORLD_W - view_w))
 	if state == "intro":
@@ -594,6 +601,8 @@ func _update_play(delta: float) -> void:
 			c["got"] = true
 			coin_count += 1
 			Game.sfx("pickup", 1.6)
+			noe_anim.collect()
+			floaters.append({"p": c["p"] + Vector2(0, -20), "l": 1.0, "txt": "+1"})
 			burst(parts, c["p"], 8, Color("ffd23f"))
 	if not checkpoint_on and pos.x >= CHECKPOINT_X:
 		checkpoint_on = true
@@ -616,13 +625,29 @@ func _update_play(delta: float) -> void:
 	if goal_done and pos.x >= ARK_X - 30.0:
 		_start_ark()
 
+# Estado de animação do Noé (andar, correr, saltar, recolher, morrer...)
+func _update_noe_anim(delta: float) -> void:
+	if state == "paused":
+		return
+	var spd := absf(vel.x) if state in ["play", "flood"] else 0.0
+	if state == "ark":
+		spd = ARK_WALK_SPEED
+	noe_anim.update(delta, {
+		"speed": spd,
+		"on_ground": on_ground or state in ["ark", "win", "dying", "intro"],
+		"vy": vel.y,
+		"dead": state == "dying",
+		"win": state == "win",
+	})
+
 func _noe_rect() -> Rect2:
 	return Rect2(pos.x - NOE_W / 2.0, pos.y - NOE_H, NOE_W, NOE_H)
 
 # Física própria: move em X e resolve colisões, depois move em Y e resolve.
 func _move_player(delta: float) -> void:
 	var dir := Input.get_axis("move_left", "move_right")
-	vel.x = dir * WALK_SPEED
+	run_hold = run_hold + delta if dir != 0.0 else 0.0
+	vel.x = dir * lerpf(WALK_SPEED, RUN_SPEED, clampf((run_hold - RUN_AFTER) / 0.3, 0.0, 1.0))
 	if dir < 0.0:
 		face = -1.0
 	elif dir > 0.0:
@@ -734,6 +759,7 @@ func _check_pickups() -> void:
 # Captura: marca o animal, lança o voo até ao painel, partículas e "+1".
 func _capture(a: Dictionary) -> void:
 	a["caught"] = true
+	noe_anim.collect()
 	Game.sfx("pickup", 1.0 + counted * 0.04)
 	var sp: int = a["sp"]
 	var h: float = info(sp)["h"]
@@ -1014,10 +1040,12 @@ func wave_poly(x0: float, x1: float, y0: float, amp: float, fq: float, sp: float
 	draw_polyline(pts, Color(1, 1, 1, 0.45), 3.0)
 
 # Desenha um animal (origem = pés). Usa a imagem se existir, senão um bichinho de reserva.
-func draw_animal(i: int, xf: Transform2D, h: float, mod := Color.WHITE) -> void:
+func draw_animal(i: int, xf: Transform2D, h: float, mod := Color.WHITE, moving := false, animate := false, ph := 0.0) -> void:
 	draw_set_transform_matrix(cur_base * xf)
 	var tx := _tex(ANIMAL_PATH % i)
-	if tx != null:
+	if tx != null and (animate or moving):
+		AnimalArt.draw(self, cur_base * xf, tx, h, t, i, moving, ph, mod)
+	elif tx != null:
 		var ts := tx.get_size()
 		var sc := h / ts.y
 		var w := ts.x * sc
@@ -1383,7 +1411,8 @@ func draw_animals_world() -> void:
 		var a_t: float = t + float(a["ph"])
 		ellipse(Vector2(ax, ay), h * 0.35, 4.0, Color(0, 0, 0, 0.3))
 		draw_circle(Vector2(ax, ay - h * 0.5), h * 0.8, Color(1, 0.9, 0.4, 0.08 + 0.05 * sin(t * 3.0)))  # brilho
-		draw_animal(sp, make_xf(Vector2(ax, ay - hop * 10.0), sin(a_t * 2.0) * 0.03, 1.0, 1.0 + hop * 0.08, float(a["face"])), h)
+		var walking: bool = info(sp)["mode"] == "walk"
+		draw_animal(sp, make_xf(Vector2(ax, ay - hop * 10.0), 0.0, 1.0, 1.0 + hop * 0.08, float(a["face"])), h, Color.WHITE, walking, true, float(a["ph"]))
 
 # Pessoa que zomba (inimigo), desenhada por CharacterArt. Olha sempre para o Noé.
 func draw_laugher(e: Dictionary) -> void:
@@ -1424,9 +1453,8 @@ func draw_followers() -> void:
 			var fp: Vector2 = tp["p"]
 			var sp: int = mine[i]
 			var hh: float = info(sp)["h"] * 0.85
-			var hop := absf(sin(t * 9.0 + i)) * 4.0 if noe_walking else 0.0
 			ellipse(Vector2(fp.x, minf(fp.y, GY)), hh * 0.3, 3.5, Color(0, 0, 0, 0.25))
-			draw_animal(sp, make_xf(fp - Vector2(0, hop), 0.0, 1.0, 1.0, float(tp["f"])), hh)
+			draw_animal(sp, make_xf(fp, 0.0, 1.0, 1.0, float(tp["f"])), hh, Color.WHITE, noe_walking, true, i * 1.7)
 		return
 	if state != "ark" and state != "win":
 		return
@@ -1436,8 +1464,7 @@ func draw_followers() -> void:
 			continue
 		var h: float = info(ark_list[i])["h"]
 		var a := clampf(1.0 - (x - ARK_X) / 60.0, 0.0, 1.0)
-		var hp := absf(sin(t * 10.0 + i)) * 5.0
-		draw_animal(ark_list[i], make_xf(Vector2(x, GY - hp), 0.0, 1.0, 1.0, 1.0), h, Color(1, 1, 1, a))
+		draw_animal(ark_list[i], make_xf(Vector2(x, GY), 0.0, 1.0, 1.0, 1.0), h, Color(1, 1, 1, a), true, true, i * 1.3)
 
 # Noé (de lado). Usa left.png/right.png se existirem; senão um desenho de reserva.
 # MORTE "hit": 1) choque (pisca vermelho e treme) 2) salta e cai DE COSTAS, deslizando
@@ -1476,19 +1503,9 @@ func draw_noe() -> void:
 	if alpha <= 0.0:
 		return
 	draw_circle(o + Vector2(0, -40), 70.0, Color(1, 0.85, 0.5, 0.08 * alpha))
-	var sy := 1.0
-	if not on_ground and state != "dying":
-		sy = 1.0 + clampf(-vel.y / 3500.0, -0.06, 0.08)  # estica no salto
-	var xf := cur_base * make_xf(o, rot, 1.0, sy, 1.0) * Transform2D(0.0, Vector2(flip, 1.0), 0.0, Vector2.ZERO)
-	var opts := {"moving": noe_walking, "walk": t * 11.0, "vy": vel.y, "mod": Color(tint.r, tint.g, tint.b, alpha)}
-	if not on_ground and state in ["play", "flood"]:
-		opts["air"] = 1.0
-	if state == "dying":
-		opts["blink"] = true
-	if state == "win":
-		opts["cheer"] = true
-	if idle_t > 5.0 and state == "play":
-		opts["sleep"] = true
+	var xf := cur_base * make_xf(o, rot, 1.0, 1.0, 1.0) * Transform2D(0.0, Vector2(flip, 1.0), 0.0, Vector2.ZERO)
+	var opts := noe_anim.opts()
+	opts["mod"] = Color(tint.r, tint.g, tint.b, alpha)
 	CharacterArt.draw_noe(self, xf, NOE_DRAW_H, t, opts)
 	draw_set_transform_matrix(cur_base)
 	# estrelinhas a girar sobre a cabeça do Noé caído

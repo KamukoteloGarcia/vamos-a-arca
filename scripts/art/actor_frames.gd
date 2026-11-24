@@ -23,8 +23,9 @@ const FRAME_H := 272.0
 const FOOT_Y := 268.0        # linha dos pés dentro do frame
 const BODY_H := 250.0        # altura aproximada da personagem dentro do frame
 
-const ANIMS := {"run": 8, "jump": 8, "celeb": 8, "laugh": 8, "carry": 8, "blink": 1, "sleep": 1, "carry_idle": 1}
-const FPS := {"idle": 5.0, "run": 13.0, "celeb": 9.0, "laugh": 9.0, "carry": 12.0}
+const ANIMS := {"walk": 8, "run": 8, "jump": 8, "celeb": 8, "laugh": 8, "carry": 8, "collect": 6,
+	"blink": 1, "sleep": 1, "carry_idle": 1, "hit": 1}
+const FPS := {"idle": 5.0, "walk": 10.0, "run": 15.0, "celeb": 9.0, "laugh": 10.0, "carry": 10.0, "collect": 18.0}
 # palma da mão no frame "carry" (onde pousa o animal no Nível 2) – ver tools/gerar_animacoes.py
 const CARRY_PALM := Vector2(86.8, 47.6)
 
@@ -80,3 +81,10 @@ static func draw(ci: CanvasItem, xf: Transform2D, h: float, tex: Texture2D, mod 
 static func palm_offset(h: float) -> Vector2:
 	var s := h / BODY_H
 	return Vector2((CARRY_PALM.x - FRAME_W * 0.5) * s, (CARRY_PALM.y - FOOT_Y) * s)
+
+# Frame por índice (usado pelo NoeAnimator, que controla a fase da animação).
+static func frame_at(actor: Dictionary, anim: String, idx: int) -> Texture2D:
+	if not actor.has(anim):
+		anim = "walk" if anim == "run" and actor.has("walk") else "idle"
+	var arr: Array = actor[anim]
+	return arr[posmod(idx, arr.size())]

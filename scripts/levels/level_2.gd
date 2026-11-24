@@ -42,6 +42,7 @@ var touch_btns: Array = []
 var noe := {}
 var face := "front"
 var last_fl := 1.0
+var noe_anim := NoeAnimator.new()   # máquina de estados da animação do Noé
 var ark_xf := Transform2D.IDENTITY
 var hull_top := PackedVector2Array()
 var hull_bot := PackedVector2Array()
@@ -306,6 +307,7 @@ func act() -> void:
 		if cur != -1 and absf(pos.x - CX) < 55.0 and pos.y >= GY:
 			carry = cur
 			cur = -1
+			noe_anim.collect()
 			Game.sfx("click", 1.3)
 		return
 	var s := slot_under()
@@ -318,6 +320,7 @@ func act() -> void:
 		carry = -1
 		cur = q.pop_front() if not q.is_empty() else -1
 		burst(slot_center(s), 16)
+		noe_anim.collect()
 		Game.sfx("pickup", 1.0 + score * 0.02)
 		if score == total:
 			if phase == 2:
@@ -351,6 +354,13 @@ func _process(delta: float) -> void:
 		vy = 0.0
 	if playing and Input.is_action_just_pressed("interact"):
 		act()
+	noe_anim.update(delta, {
+		"speed": 204.0 * absf(mv) if pos.y >= GY else 0.0,
+		"on_ground": pos.y >= GY,
+		"vy": vy,
+		"carry": carry != -1,
+		"win": state == "win",
+	})
 	if mv < 0.0:
 		face = "left"
 	elif mv > 0.0:
@@ -575,10 +585,9 @@ func anim_xf(i: int, o: Vector2, ph: float, flip: float, pp: float) -> Transform
 	var s := sin(rot)
 	return Transform2D(Vector2(c * sx * flip, s * sx * flip), Vector2(-s * sy, c * sy), o + Vector2(dx, dy))
 
-func draw_animal(i: int, xf: Transform2D, sc: float) -> void:
+func draw_animal(i: int, xf: Transform2D, sc: float, moving := false) -> void:
 	var ts := tex[i].get_size() * sc
-	draw_set_transform_matrix(ark_xf * xf)
-	draw_texture_rect(tex[i], Rect2(-ts.x / 2.0, -ts.y, ts.x, ts.y), false)
+	AnimalArt.draw(self, ark_xf * xf, tex[i], ts.y, t, i, moving, float(i) * 1.3)
 	draw_set_transform_matrix(ark_xf)
 
 func star(p: Vector2, s: float, col: Color) -> void:
@@ -706,7 +715,7 @@ func _draw() -> void:
 	if face == "left" or face == "right":
 		last_fl = fl
 	var nxf := ark_xf * Transform2D(0.0, Vector2(last_fl, 1.0), 0.0, pos - Vector2(0, nb * 0.3))
-	CharacterArt.draw_noe(self, nxf, 92.0, t, {"moving": moving, "walk": t * 11.0, "air": 0.0 if pos.y >= GY else 1.0, "carry": carry != -1, "cheer": state == "win"})
+	CharacterArt.draw_noe(self, nxf, 92.0, t, noe_anim.opts())
 	draw_set_transform_matrix(ark_xf)
 	if carry != -1:
 		var sw := sin(t * 10.0) * 0.15 if moving else sin(t * 2.0) * 0.05
@@ -715,7 +724,7 @@ func _draw() -> void:
 		# o animal vai na palma da mão do Noé (braço levantado)
 		var palm := CharacterArt.noe_palm(92.0)
 		palm.x *= last_fl
-		draw_animal(carry, Transform2D(Vector2(c, s2), Vector2(-s2, c), pos - Vector2(0, nb * 0.3) + palm + Vector2(0, 4)), 0.45)
+		draw_animal(carry, Transform2D(Vector2(c, s2) * last_fl, Vector2(-s2, c), pos - Vector2(0, nb * 0.3) + palm + Vector2(0, 4)), 0.45, moving)
 	for p in parts:
 		var a: float = clampf(p["l"], 0.0, 1.0)
 		var col: Color = p["c"]

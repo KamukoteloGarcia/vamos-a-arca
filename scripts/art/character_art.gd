@@ -85,6 +85,17 @@ static func _begin(ci: CanvasItem, xf: Transform2D, h: float, base_h: float, mod
 static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts := {}) -> void:
 	# Se existirem sprites ilustrados do Noé (formato Valente), usa-os.
 	var spr = ActorFrames.noe()
+	if spr != null and opts.has("anim"):
+		# estado vindo do NoeAnimator (níveis): animação + frame + inclinação
+		var an: String = opts["anim"]
+		var tex := ActorFrames.frame_at(spr, an, int(opts.get("idx", 0)))
+		var lean: float = opts.get("lean", 0.0)
+		var br := 1.0 + sin(t * (1.4 if an == "sleep" else 2.2)) * (0.022 if an == "sleep" else 0.01)
+		var mod2: Color = opts.get("mod", Color.WHITE)
+		ActorFrames.draw(ci, xf * Transform2D(lean, Vector2(1.0, br), 0.0, Vector2.ZERO), h, tex, mod2)
+		if an == "sleep":
+			_zzz(ci, xf, h, t, mod2.a)
+		return
 	if spr != null:
 		var moving: bool = opts.get("moving", false)
 		var sleeping: bool = opts.get("sleep", false)
@@ -96,7 +107,7 @@ static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts :
 		elif opts.get("carry", false):
 			anim = "carry" if moving and spr.has("carry") else ("carry_idle" if spr.has("carry_idle") else "celeb")
 		elif moving:
-			anim = "run"
+			anim = "walk" if spr.has("walk") else "run"
 		elif sleeping and spr.has("sleep"):
 			anim = "sleep"
 		elif spr.has("blink") and fmod(t + 0.37, 3.7) < 0.14:
@@ -105,7 +116,7 @@ static func draw_noe(ci: CanvasItem, xf: Transform2D, h: float, t: float, opts :
 		var w: float = opts.get("walk", t * 11.0)
 		var ax := Transform2D(0.0, Vector2(1.0, 1.0 + sin(t * 2.2) * 0.012), 0.0, Vector2.ZERO)  # respirar
 		match anim:
-			"run", "carry":
+			"run", "walk", "carry":
 				# corpo inclinado para a frente, na direção em que anda (o flip do xf trata da esquerda)
 				var lean: float = opts.get("lean", 0.10)
 				ax = Transform2D(lean + sin(w) * 0.02, Vector2.ONE, 0.0, Vector2(0, 0 if spr.has("run") else -absf(sin(w)) * 6.0))
@@ -298,7 +309,7 @@ static func draw_person(ci: CanvasItem, xf: Transform2D, h: float, t: float, loo
 	var spr = ActorFrames.person(look_i)
 	if spr != null:
 		var ph: float = opts.get("ph", 0.0)
-		var anim := "laugh" if spr.has("laugh") else ("run" if opts.get("moving", false) else "idle")
+		var anim := "walk" if opts.get("moving", false) and spr.has("walk") else ("laugh" if spr.has("laugh") else "idle")
 		# a rir: o corpo treme, salta e balança (gargalhada)
 		var sh := absf(sin(t * 13.0 + ph))
 		# inclina-se para trás a gargalhar (o braço aberto aponta para o Noé)
