@@ -51,7 +51,7 @@ func _ready() -> void:
 		hot_btns["quit"].visible = false
 
 	help_ui = UiKit.modal("Como jogar",
-		"NÍVEL 1 – A Construção\nCorta as árvores com E, leva os troncos ao estaleiro, cobre a Arca de betume e põe a porta e a janela (Génesis 6:14-16).\n\nNÍVEL 2 – A Floresta\nAnda com ← → (ou A/D) e salta com ESPAÇO. Toca nos animais para os resgatares, apanha as moedas, salta os caixotes e foge de quem zomba. Resgata 15 animais e leva-os à Arca antes do dilúvio! A meio há uma bandeira: se caíres, voltas lá. O tempo do nível escolhe-se em Opções.\n\nNÍVEL 3 – Dentro da Arca\nPega no animal da caixa com E, leva-o à baia certa e larga-o com E. Acaba as 3 fases antes do tempo acabar!\n\nNo telemóvel usa os botões no ecrã.",
+		"NÍVEL 1 – A Construção\nCorta as árvores com E, leva os troncos ao estaleiro, cobre a Arca de betume e põe a porta e a janela (Génesis 6:14-16).\n\nNÍVEL 2 – A Floresta\nAnda com ← → (ou A/D) e salta com ESPAÇO. Toca nos animais para os resgatares, apanha as moedas, salta os caixotes e foge de quem zomba. Resgata 15 animais e leva-os à Arca antes do dilúvio! A meio há uma bandeira: se caíres, voltas lá. O tempo do nível escolhe-se em Opções.\n\nNÍVEL 3 – Dentro da Arca\nPega no animal da caixa com E, leva-o à baia certa e larga-o com E. Acaba as 3 fases antes do tempo acabar!\n\nNÍVEL 4 – Vai, Pomba\nDentro da Arca, anda pelos três andares, encontra o corvo e a pomba sem correr e leva-os ao convés. Depois controla a pomba no voo, usa correntes de ar quente, pousa nos troncos e leva a folha de oliveira de volta à Arca!\n\nNo telemóvel usa os botões no ecrã.",
 		[UiKit.button("Entendi!", func(): help_ui.visible = false, "primary", "check", Vector2(260, 60), 24)], 0.6, 40)
 	help_ui.visible = false
 	add_child(help_ui)

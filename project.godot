@@ -29,7 +29,6 @@ window/size/viewport_height=656
 window/size/borderless=true
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/stretch/scale_mode="fractional"
 window/handheld/orientation=4
 
 [global_group]
@@ -71,8 +70,7 @@ pointing/emulate_touch_from_mouse=true
 
 [rendering]
 
-textures/vram_compression/import_etc2_astc=true
-
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

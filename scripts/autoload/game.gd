@@ -11,8 +11,8 @@ extends CanvasLayer
 
 const SAVE_PATH := "user://save.cfg"
 const LIVES := 3                    # vidas (tentativas) do Noé em cada nível
-const LEVEL_COUNT := 3
-const PROGRESS_VERSION := 2         # 2 = níveis renumerados (1 Construção, 2 Floresta, 3 Arca)
+const LEVEL_COUNT := 4
+const PROGRESS_VERSION := 3         # 3 = Nível 4 "Vai, Pomba"
 const DESIGN_SIZE := Vector2i(1166, 656)
 const MAIN_MENU := "res://cenas/main_menu.tscn"
 

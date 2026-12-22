@@ -16,6 +16,7 @@ const TO_LOAD := [
 	"res://cenas/levels/level_1.tscn",
 	"res://cenas/levels/level_2.tscn",
 	"res://cenas/levels/level_3.tscn",
+	"res://cenas/levels/level_4.tscn",
 ]
 const TIPS := [
 	"Dica: corta as árvores com E (ou o botão da mão).",

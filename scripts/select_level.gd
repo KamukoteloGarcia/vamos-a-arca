@@ -15,6 +15,9 @@ const LEVELS := [
 	{"n": 3, "title": "Dentro da Arca", "path": "res://cenas/levels/level_3.tscn", "thumb": "res://assets/banners/level2_thumb.jpg",
 	 "desc": "Lá fora chove sem parar. Leva cada animal à sua baia, em três fases!",
 	 "chips": [["clock", "3 fases"], ["paw", "42 espécies"]]},
+	{"n": 4, "title": "Vai, Pomba", "path": "res://cenas/levels/level_4.tscn", "thumb": "",
+	 "desc": "Procura o corvo e a pomba na Arca e ajuda a pomba a encontrar terra verde.",
+	 "chips": [["star", "Génesis 8"], ["clock", "2 partes"], ["star", "Aventura"]]},
 ]
 
 var t := 0.0
