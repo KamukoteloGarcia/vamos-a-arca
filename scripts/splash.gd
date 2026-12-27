@@ -3,7 +3,7 @@ extends Control
 # Ecrã de abertura (splash) no estilo da ilustração oficial:
 #  - fundo: a ilustração do menu desfocada, com luz suave
 #  - o Noé oficial entra com um salto; o arco-íris cresce com o carregamento
-#  - título numa placa de madeira; barra de madeira com moeda dourada
+#  - título numa placa de madeira; barra de madeira com uma pata de animal
 # Carrega as cenas do jogo em segundo plano e depois passa ao menu.
 # =====================================================================
 
@@ -20,7 +20,7 @@ const TO_LOAD := [
 ]
 const TIPS := [
 	"Dica: corta as árvores com E (ou o botão da mão).",
-	"Dica: apanha as moedas douradas pelo caminho.",
+	"Dica: no Nível 3, lê as pistas das baias: mamíferos, aves, répteis...",
 	"Dica: os animais resgatados seguem o Noé até à Arca.",
 	"Dica: o arco-íris é sinal da promessa de Deus!",
 ]
@@ -30,7 +30,7 @@ var shown := 0.0          # progresso mostrado (suavizado)
 var done := false
 var bg: Texture2D
 var noe: Texture2D
-var coin: Texture2D
+var paw_tex: Texture2D
 var title_box: Control
 var pct: Label
 var tip: Label
@@ -40,7 +40,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg = load("res://assets/banners/splash_bg.jpg")
 	noe = load(Game.noe_big())
-	coin = load("res://assets/ui/ref/coin_hud.png")
+	paw_tex = load("res://assets/ui/ref/paw.png")
 	for p in TO_LOAD:
 		ResourceLoader.load_threaded_request(p)
 	_build_ui()
@@ -163,7 +163,7 @@ func _draw() -> void:
 		var fl := sin(t * 9.0 + i) * 9.0 * k
 		draw_colored_polygon(PackedVector2Array([Vector2(dx - 18 * k, dy - fl), Vector2(dx, dy), Vector2(dx + 18 * k, dy - fl), Vector2(dx, dy + 5 * k)]), Color.WHITE)
 		draw_circle(Vector2(dx + 5 * k, dy), 5.0 * k, Color.WHITE, true, -1.0, true)
-	# barra de madeira com moeda dourada
+	# barra de madeira com uma pata de animal
 	var bw := minf(460.0 * k, W * 0.42)
 	var br := Rect2(W * 0.60 - bw * 0.5, H * 0.70, bw, 30.0 * k)
 	draw_style_box(UiKit.sb(Color(0.1, 0.05, 0.02, 0.5), 20, Color.TRANSPARENT, 0, 10), br.grow(4.0))
@@ -173,11 +173,11 @@ func _draw() -> void:
 		var fr := Rect2(inner.position, Vector2(inner.size.x * shown, inner.size.y))
 		draw_style_box(UiKit.sb(Color("ffc21a"), 12), fr)
 		draw_rect(Rect2(fr.position + Vector2(6, 3), Vector2(maxf(0.0, fr.size.x - 12.0), 4.0 * k)), Color(1, 1, 1, 0.45))
-	if coin != null:
+	if paw_tex != null:
 		var cs := 46.0 * k
 		var cx := inner.position.x + inner.size.x * shown
-		var spin := maxf(0.3, absf(cos(t * 4.0)))
-		draw_texture_rect(coin, Rect2(cx - cs * 0.5 * spin, br.get_center().y - cs * 0.5, cs * spin, cs), false)
+		var hop := absf(sin(t * 6.0)) * 6.0 * k   # a pata dá passinhos
+		draw_texture_rect(paw_tex, Rect2(cx - cs * 0.5, br.get_center().y - cs * 0.5 - hop, cs, cs), false)
 	# brilhos
 	for i in 22:
 		var px := fposmod(sin(i * 12.9898) * 43758.5453, 1.0) * W

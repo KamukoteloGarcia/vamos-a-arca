@@ -35,6 +35,8 @@ const WALK_SPEED := 105.0          # andar devagar (silencioso)
 const RUN_SPEED := 210.0           # correr (faz barulho)
 const NOISY_SPEED := 150.0         # acima desta velocidade faz barulho
 const CLIMB_SPEED := 120.0         # velocidade nas escadas
+const LADDER_HALF := 26.0          # metade da largura da escada (as mãos do Noé agarram aqui)
+const LADDER_STEP := 16.0          # distância entre degraus
 const CATCH_RANGE := 150.0         # distância para a ave vir à mão ao ser chamada
 const CALL_RANGE := 520.0          # distância a que a ave "responde" ao chamamento
 const FEAR_RADIUS := 340.0         # distância a que o barulho assusta
@@ -70,7 +72,7 @@ const STRIP_H := 120.0             # altura da faixa de baixo (Noé na janela)
 
 # --- Noé (imagens) ---
 const NOE_DIR := "res://assets/noe/frames/"
-const NOE_FRAMES := {"walk": 5, "jump": 5, "celeb": 7, "collect": 6}  # nº de imagens de cada animação
+const NOE_FRAMES := {"walk": 4, "jump": 5, "celeb": 7, "collect": 6, "climb": 4}  # nº de imagens de cada animação
 const NOE_DRAW_H := 98.0           # altura com que o Noé é desenhado
 const NOE_FACES_RIGHT := true      # true se as imagens olham para a direita
 const NOE_Y_OFFSET := 0.0          # sobe/desce o Noé (se as imagens tiverem margem em baixo)
@@ -652,19 +654,44 @@ func _make_ui() -> void:
 	ui_layer.add_child(pause_btn)
 	ui_layer.add_child(skip_btn)
 
-# Botões de toque desenhados por código (seguram a ação enquanto premidos)
-func _touch_btn(text: String, action: String, w := 64.0) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(w, 60)
-	b.add_theme_font_size_override("font_size", 20)
-	b.add_theme_stylebox_override("normal", _btn_style(Color(0.4, 0.25, 0.1, 0.8), Color("2a180a")))
-	b.add_theme_stylebox_override("hover", _btn_style(Color(0.5, 0.32, 0.14, 0.85), Color("2a180a")))
-	b.add_theme_stylebox_override("pressed", _btn_style(Color(0.75, 0.5, 0.2, 0.95), Color("ffd23f")))
-	b.add_theme_color_override("font_color", Color("fff3d6"))
-	b.button_down.connect(func(): Input.action_press(action))
-	b.button_up.connect(func(): Input.action_release(action))
+# Botões de toque: as SETAS são exatamente as do Nível 1 (UiKit.touch_texture,
+# 110 px); os outros são redondos no mesmo estilo, com um desenho que diz o que
+# fazem (boneco a correr, balão a chamar, lamparina, mão com folha) e o nome
+# numa fita por baixo. Os botões que se podem usar AGORA pulsam; os outros
+# ficam mais apagados, para a criança saber sempre o que fazer.
+const TB_ARROW := 110      # setas (iguais ao Nível 1)
+const TB_ACT := 130        # botão principal (chamar / pegar)
+const TB_SIDE := 96        # correr / luz
+const TB_M := 18.0         # margem (igual ao Nível 1)
+
+var touch_base := {}       # posição de cada botão (sem o "pulsar")
+var touch_hot := {}        # botão disponível agora?
+var touch_ribbon := {}     # fita com o nome (para mudar o texto)
+
+func _touch_btn(action: String, tex_n: Texture2D, tex_p: Texture2D, label := "", primary := false) -> TouchScreenButton:
+	var b := TouchScreenButton.new()
+	b.texture_normal = tex_n
+	b.texture_pressed = tex_p
+	b.action = action
+	b.passby_press = true
+	if label != "":
+		var rib := PanelContainer.new()
+		var st := UiKit.sb(Color("e8392f") if primary else Color(0.3, 0.17, 0.07, 0.92), 14, Color("fff4dc") if primary else Color("c8913f"), 2)
+		st.content_margin_left = 10
+		st.content_margin_right = 10
+		st.content_margin_top = 0
+		st.content_margin_bottom = 2
+		rib.add_theme_stylebox_override("panel", st)
+		rib.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var lb := UiKit.label(label, 17 if primary else 15, Color.WHITE, 900, 5, Color(0.3, 0.06, 0.03))
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rib.add_child(lb)
+		b.add_child(rib)
+		var w := float(tex_n.get_width())
+		var h := float(tex_n.get_height())
+		rib.resized.connect(func(): rib.position = Vector2((w - rib.size.x) * 0.5, h - 18.0))
+		touch_ribbon[action] = lb
+	touch_layer.add_child(b)
 	return b
 
 func _make_touch() -> void:
@@ -672,12 +699,16 @@ func _make_touch() -> void:
 	touch_layer.layer = 8
 	add_child(touch_layer)
 	touch = {
-		"L": _touch_btn("←", "move_left"), "R": _touch_btn("→", "move_right"),
-		"UP": _touch_btn("↑", "move_up"), "DOWN": _touch_btn("↓", "move_down"),
-		"CALL": _touch_btn("CHAMAR", "interact", 112.0), "RUN": _touch_btn("CORRER", "run", 112.0),
-		"LAMP": _touch_btn("LUZ", "lamp", 80.0), "WING": _touch_btn("ASAS", "jump", 130.0)}
-	for k in touch.keys():
-		touch_layer.add_child(touch[k])
+		"L": _touch_btn("move_left", UiKit.touch_texture("left", false, TB_ARROW), UiKit.touch_texture("left", true, TB_ARROW)),
+		"R": _touch_btn("move_right", UiKit.touch_texture("right", false, TB_ARROW), UiKit.touch_texture("right", true, TB_ARROW)),
+		"UP": _touch_btn("move_up", UiKit.touch_texture("jump", false, TB_ARROW), UiKit.touch_texture("jump", true, TB_ARROW)),
+		"DOWN": _touch_btn("move_down", UiKit.touch_texture("grab", false, TB_ARROW), UiKit.touch_texture("grab", true, TB_ARROW)),
+		# asas da pomba = a MESMA seta de saltar do Nível 1
+		"WING": _touch_btn("jump", UiKit.touch_texture("jump", false, TB_ARROW), UiKit.touch_texture("jump", true, TB_ARROW), "ASAS"),
+		"CALL": _touch_btn("interact", UiKit.touch_icon_texture("call", false, TB_ACT, true), UiKit.touch_icon_texture("call", true, TB_ACT, true), "CHAMAR", true),
+		"PICK": _touch_btn("interact", UiKit.touch_icon_texture("pick", false, TB_ACT, true), UiKit.touch_icon_texture("pick", true, TB_ACT, true), "PEGAR", true),
+		"RUN": _touch_btn("run", UiKit.touch_icon_texture("run", false, TB_SIDE), UiKit.touch_icon_texture("run", true, TB_SIDE), "CORRER"),
+		"LAMP": _touch_btn("lamp", UiKit.touch_icon_texture("lamp", false, TB_SIDE), UiKit.touch_icon_texture("lamp", true, TB_SIDE), "LUZ")}
 
 func _layout() -> void:
 	var vs := get_viewport_rect().size
@@ -690,19 +721,77 @@ func _layout() -> void:
 		skip_btn.position = Vector2(view_w - 166.0, view_h - 58.0)
 	if touch.is_empty():
 		return
-	var by := view_h - 74.0
-	touch["L"].position = Vector2(14.0, by)
-	touch["R"].position = Vector2(88.0, by)
-	touch["DOWN"].position = Vector2(view_w - 78.0, by)
-	touch["UP"].position = Vector2(view_w - 152.0, by)
-	touch["RUN"].position = Vector2(view_w - 276.0, by)
-	touch["CALL"].position = Vector2(view_w - 190.0, by - 72.0)
-	touch["LAMP"].position = Vector2(view_w - 78.0, by - 72.0)
-	touch["WING"].position = Vector2(view_w - 240.0, by)
+	# mesma disposição do Nível 1: setas ← → em baixo à esquerda, ação grande
+	# no canto inferior direito; ↑ ↓ numa coluna ao lado; correr e luz à volta.
+	var sr := Game.safe_rect(get_viewport())
+	var m := TB_M
+	var by := sr.end.y - TB_ARROW - m
+	touch_base["L"] = Vector2(sr.position.x + m, by)
+	touch_base["R"] = Vector2(sr.position.x + m + TB_ARROW + 16.0, by)
+	var act := Vector2(sr.end.x - TB_ACT - m, sr.end.y - TB_ACT - m - 26.0)
+	touch_base["CALL"] = act
+	touch_base["PICK"] = act
+	var col_x := act.x - TB_ARROW - 18.0
+	touch_base["DOWN"] = Vector2(col_x, by)
+	touch_base["UP"] = Vector2(col_x, by - TB_ARROW - 14.0)
+	touch_base["WING"] = touch_base["UP"]
+	# correr fica à altura da seta ↑ (o polegar direito segura-o enquanto o esquerdo anda)
+	touch_base["RUN"] = Vector2(col_x - TB_SIDE - 22.0, touch_base["UP"].y + (TB_ARROW - TB_SIDE) * 0.5)
+	touch_base["LAMP"] = Vector2(act.x + (TB_ACT - TB_SIDE) * 0.5, act.y - TB_SIDE - 30.0)
+	for k in touch:
+		(touch[k] as TouchScreenButton).position = touch_base[k]
 
 func _release_touch() -> void:
-	for a in ["move_left", "move_right", "move_up", "move_down", "interact", "run", "lamp"]:
+	for a in ["move_left", "move_right", "move_up", "move_down", "interact", "run", "lamp", "jump"]:
 		Input.action_release(a)
+
+# Que botões fazem algo AGORA? (pulsam; os outros ficam meio apagados)
+func _touch_tick() -> void:
+	if touch.is_empty() or not touch_layer.visible:
+		return
+	var hot := {"L": true, "R": true, "RUN": true, "LAMP": true, "WING": true}
+	if phase == "ark":
+		var up_ok := false
+		var down_ok := false
+		if not climbing:
+			for lad in LADDERS:
+				if absf(noe.x - float(lad["x"])) < 30.0:
+					up_ok = up_ok or floor_i == int(lad["a"])
+					down_ok = down_ok or floor_i == int(lad["b"])
+		hot["UP"] = up_ok
+		hot["DOWN"] = down_ok
+		hot["CALL"] = _bird_in_reach()
+		hot["LAMP"] = not lamp_on       # a luz apagada: lembra que existe
+	else:
+		hot["DOWN"] = true
+		hot["PICK"] = resting
+	for k in touch:
+		var b: TouchScreenButton = touch[k]
+		if not b.visible:
+			continue
+		var h: bool = hot.get(k, true)
+		var dim: bool = k in ["UP", "DOWN", "CALL", "PICK"] and not h
+		b.modulate = Color(1, 1, 1, 0.45) if dim else Color.WHITE
+		var sz := float(b.texture_normal.get_width())
+		var pulse: bool = h and k in ["UP", "DOWN", "CALL", "PICK"]
+		var s := 1.0 + (0.07 * (0.5 + 0.5 * sin(t * 6.0)) if pulse else 0.0)
+		if b.is_pressed():
+			s = 0.94
+		b.scale = Vector2(s, s)
+		b.position = touch_base[k] - Vector2(sz, sz) * (s - 1.0) * 0.5
+	# correr perto das aves assusta: a fita do CORRER fica vermelha a avisar
+	if touch_ribbon.has("run"):
+		var lb: Label = touch_ribbon["run"]
+		var scary := Input.is_action_pressed("run") and noise > 0.6
+		lb.text = "ASSUSTA!" if scary else "CORRER"
+		lb.add_theme_color_override("font_color", Color("ffd0c8") if scary else Color.WHITE)
+
+# alguma ave escondida perto e à luz? (o CHAMAR resulta)
+func _bird_in_reach() -> bool:
+	for b in birds:
+		if b["state"] == "hidden" and int(b["f"]) == floor_i and absf(float(b["x"]) - noe.x) <= CATCH_RANGE and float(b["vis"]) > 0.5:
+			return true
+	return false
 
 func _update_touch() -> void:
 	if touch.is_empty():
@@ -710,13 +799,14 @@ func _update_touch() -> void:
 	var playing := state == "play" and SHOW_TOUCH_UI
 	var ark := phase == "ark" and playing
 	var fl := phase == "flight" and playing
-	for k in ["L", "R", "DOWN", "CALL"]:
+	for k in ["L", "R", "DOWN"]:
 		touch[k].visible = ark or fl
 	touch["UP"].visible = ark
+	touch["CALL"].visible = ark
 	touch["WING"].visible = fl
+	touch["PICK"].visible = fl
 	touch["RUN"].visible = ark
 	touch["LAMP"].visible = ark
-	(touch["CALL"] as Button).text = "PEGAR" if fl else "CHAMAR"
 	if skip_btn != null:
 		skip_btn.visible = state == "play" and phase not in ["ark", "flight"]
 	_release_touch()
@@ -781,6 +871,7 @@ func _process(delta: float) -> void:
 			_run_steps(delta)
 		else:
 			_update_cutscene(delta)
+	_touch_tick()
 	_update_env_phase()
 	_update_effects(delta)
 	_update_camera(delta)
@@ -1813,13 +1904,15 @@ func draw_ark_structure() -> void:
 			continue
 		var ya := fy(int(lad["b"]))
 		var yb := fy(int(lad["a"]))
-		draw_rect(Rect2(lx - 22.0, ya, 44.0, 18.0), Color("0a0604"))
-		draw_line(Vector2(lx - 14.0, ya - 20.0), Vector2(lx - 14.0, yb), Color("8a5a2a"), 4.0)
-		draw_line(Vector2(lx + 14.0, ya - 20.0), Vector2(lx + 14.0, yb), Color("8a5a2a"), 4.0)
-		var y := yb - 16.0
-		while y > ya - 20.0:
-			draw_line(Vector2(lx - 14.0, y), Vector2(lx + 14.0, y), Color("a8723a"), 3.0)
-			y -= 22.0
+		draw_rect(Rect2(lx - 34.0, ya, 68.0, 18.0), Color("0a0604"))
+		var y := yb
+		while y > ya - 24.0:
+			draw_line(Vector2(lx - LADDER_HALF, y), Vector2(lx + LADDER_HALF, y), Color("a8723a"), 3.0)
+			draw_line(Vector2(lx - LADDER_HALF, y + 1.5), Vector2(lx + LADDER_HALF, y + 1.5), Color("6a4020"), 1.0)
+			y -= LADDER_STEP
+		for sx in [-1.0, 1.0]:
+			draw_line(Vector2(lx + sx * LADDER_HALF, ya - 26.0), Vector2(lx + sx * LADDER_HALF, yb), Color("8a5a2a"), 5.0)
+			draw_line(Vector2(lx + sx * LADDER_HALF - 1.5, ya - 26.0), Vector2(lx + sx * LADDER_HALF - 1.5, yb), Color("b07a40"), 1.5)
 	draw_rect(Rect2(-30.0, 0.0, 30.0, 700.0), Color("2a180a"))
 	draw_rect(Rect2(ARK_W, 0.0, 30.0, 700.0), Color("2a180a"))
 
@@ -1912,11 +2005,22 @@ func draw_ark_noe(rn: Vector2) -> void:
 		anim = "collect"
 		frame = int(cs_t / 0.4) % 6
 	elif climbing:
-		anim = "jump"
-		frame = int(walk_dist / 18.0) % 5
+		# de costas, mão e perna contrárias; a imagem acompanha os degraus
+		# (cada degrau = 16 px; ciclo de 4 imagens = 2 degraus)
+		anim = "climb"
+		var lad: Dictionary = LADDERS[climb_lad]
+		frame = int(fposmod(fy(int(lad["a"])) - noe.y, LADDER_STEP * 2.0) / (LADDER_STEP * 0.5)) % 4
 	elif absf(noe.x - noe_prev.x) > 0.0001:
 		frame = int(walk_dist / WALK_STRIDE) % 5
-	draw_noe_at(o, anim, frame, face)
+	draw_noe_at(o, anim, frame, 1.0 if climbing else face)
+	if climbing:
+		# a subir: a lamparina vai pendurada no cinto
+		var bl := Vector2(o.x + 14.0, o.y - 30.0 + sin(t * 9.0) * 1.5)
+		draw_line(bl + Vector2(0, -8), bl + Vector2(0, -2), Color("3a2a1a"), 1.5)
+		draw_rect(Rect2(bl.x - 5.0, bl.y - 2.0, 10.0, 13.0), Color("c8a050") if lamp_on else Color("5a4a30"))
+		if lamp_on:
+			draw_circle(bl + Vector2(0, 4), 3.0, Color("fff0a0"))
+		return
 	# lamparina na mão
 	var lh := Vector2(o.x + face * 26.0, o.y - 58.0 + sin(t * 4.0) * 1.5)
 	draw_line(lh + Vector2(0, -8), lh + Vector2(0, -2), Color("3a2a1a"), 1.5)
@@ -2521,8 +2625,9 @@ func draw_hud_ark() -> void:
 	txt_o("Barulho", nx + 55.0, 52.0, 12, Color("fff3d6"), Color("2a180a"), 3)
 	draw_sound_hints()
 	if mt > 0.0:
-		draw_style_box(sb_msg, Rect2(view_w * 0.5 - 320.0, view_h - 130.0, 640, 38))
-		txt(msg, view_w * 0.5, view_h - 105.0, 14, Color("e8ffe0"))
+		# em cima, por baixo do painel das aves: nunca tapa os botões nem o Noé
+		draw_style_box(sb_msg, Rect2(view_w * 0.5 - 300.0, 106.0, 600, 38))
+		txt(msg, view_w * 0.5, 131.0, 14, Color("e8ffe0"))
 	for f in floaters:
 		pass
 
@@ -2608,7 +2713,8 @@ func draw_hud_flight() -> void:
 	# lembrete fixo dos controlos (canto)
 	var rem := Rect2(12, view_h - STRIP_H - 40.0, 270, 30)
 	draw_style_box(sb_bar, rem)
-	txt("ESPAÇO = asas   ·   ↓ = descer   ·   ← → = direção", 147.0, view_h - STRIP_H - 20.0, 11, Color("fff3d6"))
+	var rem_t := "ASAS = subir   ·   ↓ = descer   ·   ← → = direção" if SHOW_TOUCH_UI and Game.touch_controls else "ESPAÇO = asas   ·   ↓ = descer   ·   ← → = direção"
+	txt(rem_t, 147.0, view_h - STRIP_H - 20.0, 11, Color("fff3d6"))
 	# zonas a evitar: a pomba, o lembrete e a dica. As mensagens escolhem sempre um canto livre.
 	var dp := fp(rd.x, rd.y)
 	var avoid: Array = [Rect2(dp.x - 50.0, dp.y - 50.0, 100.0, 100.0), rem]
@@ -2691,10 +2797,21 @@ func _slot_rect(w: float, h: float, avoid: Array) -> Rect2:
 		Rect2(view_w - w - 14.0, 62.0, w, h),
 		Rect2(262.0, 62.0, w, h),
 		Rect2(view_w - w - 14.0, bot, w, h),
-		Rect2(292.0, bot, w, h)]
+		Rect2(292.0, bot, w, h),
+		Rect2(view_w * 0.5 - w * 0.5, 62.0, w, h),
+		Rect2(view_w * 0.5 - w * 0.5, 62.0 + 150.0, w, h),
+		Rect2(14.0, view_h * 0.40, w, h),
+		Rect2(14.0, view_h * 0.58 - h, w, h)]
+	# os botões de toque também contam como "ocupado"
+	var all_avoid := avoid.duplicate()
+	for k in touch:
+		var tb: TouchScreenButton = touch[k]
+		if tb.visible:
+			var tsz := float(tb.texture_normal.get_width())
+			all_avoid.append(Rect2(touch_base[k], Vector2(tsz, tsz + 14.0)))
 	for c in cands:
 		var ok := true
-		for a in avoid:
+		for a in all_avoid:
 			if (c as Rect2).intersects((a as Rect2).grow(30.0)):
 				ok = false
 		if ok:

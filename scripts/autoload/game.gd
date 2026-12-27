@@ -24,6 +24,7 @@ var music_on := true         # música de fundo
 var level1_time := 120       # tempo do Nível 2 (Floresta) escolhido pelo jogador (segundos)
 const LEVEL1_TIMES := [60, 90, 120, 150, 180, 240, 300]
 var completed := {}
+var map_level := 1            # nível onde o Noé está no mapa de escolha de níveis
 # traje do Noé (assets/noe/trajes/<id>; "vermelho" é o original)
 var costume := "vermelho"
 const COSTUMES := [
@@ -132,6 +133,7 @@ func load_settings() -> void:
 	if int(cf.get_value("progress", "version", 1)) < PROGRESS_VERSION:
 		completed = {}
 	costume = cf.get_value("settings", "costume", costume)
+	map_level = int(cf.get_value("progress", "map_level", map_level))
 
 func save_settings() -> void:
 	var cf := ConfigFile.new()
@@ -144,6 +146,7 @@ func save_settings() -> void:
 	cf.set_value("progress", "completed", completed)
 	cf.set_value("progress", "version", PROGRESS_VERSION)
 	cf.set_value("settings", "costume", costume)
+	cf.set_value("progress", "map_level", map_level)
 	cf.save(SAVE_PATH)
 
 func apply_settings() -> void:
@@ -182,8 +185,11 @@ func mark_complete(level: int) -> void:
 func is_complete(level: int) -> bool:
 	return completed.get(level, false)
 
-# Um nível só abre depois de passares o anterior (o Nível 1 está sempre aberto).
+# Por agora todos os níveis estão abertos (antes: só depois de passar o anterior).
+const LOCK_LEVELS := false
 func is_unlocked(level: int) -> bool:
+	if not LOCK_LEVELS:
+		return true
 	return level <= 1 or is_complete(level - 1)
 
 # ---------------------------------------------------------------------

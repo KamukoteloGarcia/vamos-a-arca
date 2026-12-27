@@ -398,6 +398,66 @@ static func touch_texture(icon_name: String, pressed := false, px := 132) -> Tex
 	_icons[key] = tex
 	return tex
 
+# Botão de toque redondo com DESENHO (correr, chamar, luz, pegar), no mesmo
+# estilo das setas de touch_texture(). primary = amarelo (ação principal,
+# igual ao botão de ação do Nível 1); senão castanho com o desenho amarelo.
+const TOUCH_ICONS := {
+	# boneco a correr + riscos de velocidade
+	"run": "<g stroke-linecap='round' stroke-linejoin='round' fill='none'>" \
+		+ "<path d='M20 50 H38 M14 64 H34 M22 78 H36' stroke='OUT' stroke-width='13'/>" \
+		+ "<path d='M64 44 L56 72 M62 50 L80 62 M62 50 L46 56 M56 72 L74 84 L72 100 M56 72 L44 88 L28 88' stroke='OUT' stroke-width='17'/>" \
+		+ "<path d='M20 50 H38 M14 64 H34 M22 78 H36' stroke='FILL' stroke-width='7'/>" \
+		+ "<path d='M64 44 L56 72 M62 50 L80 62 M62 50 L46 56 M56 72 L74 84 L72 100 M56 72 L44 88 L28 88' stroke='FILL' stroke-width='10'/></g>" \
+		+ "<circle cx='72' cy='29' r='12' fill='FILL' stroke='OUT' stroke-width='4'/>",
+	# boca a chamar: balão de fala com ondas de som
+	"call": "<path d='M26 38 Q26 26 40 26 H76 Q90 26 90 38 V62 Q90 74 76 74 H54 L38 90 L42 74 H40 Q26 74 26 62 Z' fill='FILL' stroke='OUT' stroke-width='5' stroke-linejoin='round'/>" \
+		+ "<circle cx='44' cy='50' r='6' fill='OUT'/><circle cx='58' cy='50' r='6' fill='OUT'/><circle cx='72' cy='50' r='6' fill='OUT'/>" \
+		+ "<path d='M98 36 Q106 50 98 64' fill='none' stroke='FILL' stroke-width='6' stroke-linecap='round'/>",
+	# lamparina (candeeiro com chama)
+	"lamp": "<path d='M46 34 Q60 14 74 34' fill='none' stroke='OUT' stroke-width='6' stroke-linecap='round'/>" \
+		+ "<rect x='38' y='34' width='44' height='10' rx='4' fill='FILL' stroke='OUT' stroke-width='4'/>" \
+		+ "<rect x='42' y='44' width='36' height='38' rx='6' fill='#fff7d0' stroke='OUT' stroke-width='5'/>" \
+		+ "<path d='M60 50 Q70 62 60 76 Q50 62 60 50 Z' fill='#ff8a00' stroke='#c24a00' stroke-width='2'/>" \
+		+ "<rect x='36' y='82' width='48' height='10' rx='4' fill='FILL' stroke='OUT' stroke-width='4'/>",
+	# mão a apanhar uma folha
+	"pick": "<path d='M40 30 Q72 20 86 44 Q60 58 40 30 Z' fill='#7cd36b' stroke='#2f6b25' stroke-width='4' stroke-linejoin='round'/>" \
+		+ "<path d='M44 32 Q66 36 82 44' fill='none' stroke='#2f6b25' stroke-width='3'/>" \
+		+ "<path d='M34 66 Q34 56 44 58 L48 60 V52 Q48 46 54 46 Q60 46 60 52 V58 Q62 52 68 54 Q72 56 72 62 Q76 58 80 62 Q84 66 82 74 L78 88 Q74 98 62 98 H50 Q40 98 36 88 Z' fill='FILL' stroke='OUT' stroke-width='5' stroke-linejoin='round'/>",
+}
+
+static func touch_icon_texture(icon_name: String, pressed := false, px := 132, primary := false) -> Texture2D:
+	var key := "touchi_%s_%s_%d_%s" % [icon_name, pressed, px, primary]
+	if _icons.has(key):
+		return _icons[key]
+	var bg: String
+	var fill: String
+	var out: String
+	if primary:
+		bg = "fill='%s'" % ("#ffd23a" if pressed else "#ffc21a")
+		fill = "#ffffff"
+		out = "#a5570a"
+	else:
+		bg = "fill='#5a3418' fill-opacity='%s'" % ("0.8" if pressed else "0.55")
+		fill = "url(#ay)"
+		out = "#a5570a"
+	var body: String = String(TOUCH_ICONS.get(icon_name, TOUCH_ICONS["call"])).replace("FILL", fill).replace("OUT", out)
+	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'>" \
+		+ "<defs><linearGradient id='ay' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%s'/><stop offset='1' stop-color='%s'/></linearGradient></defs>" % (["#fff07a", "#ffb800"] if pressed else ["#ffe14a", "#f59f00"]) \
+		+ "<circle cx='60' cy='63' r='54' fill='#000' fill-opacity='0.25'/>" \
+		+ "<circle cx='60' cy='60' r='53' %s stroke='#f6ecd8' stroke-width='6'/>" % bg \
+		+ "<circle cx='60' cy='60' r='47' fill='none' stroke='#2a1608' stroke-opacity='0.35' stroke-width='3'/>" \
+		+ ("<ellipse cx='60' cy='42' rx='36' ry='22' fill='#fff' fill-opacity='0.18'/>" if primary else "") \
+		+ "<g%s>%s</g></svg>" % [" transform='translate(0 2)'" if pressed else "", body]
+	var img := Image.new()
+	var tex: Texture2D = null
+	if img.load_svg_from_string(svg, px / 120.0) == OK:
+		tex = ImageTexture.create_from_image(img)
+	else:
+		push_warning("Botão SVG inválido: " + icon_name)
+		tex = touch_texture("grab", pressed, px)
+	_icons[key] = tex
+	return tex
+
 # ---------------------------------------------------------------------
 # Seletor  ‹ valor ›  (ex.: tempo do nível). fmt converte o valor em texto.
 # ---------------------------------------------------------------------
