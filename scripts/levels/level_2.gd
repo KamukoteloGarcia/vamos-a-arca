@@ -233,8 +233,6 @@ var cp_t := 0.0                   # animação da bandeira a subir
 var invuln := 0.0                 # invencível por instantes depois de renascer
 var lives := Game.LIVES           # 3 vidas: cair, ser apanhado ou o dilúvio tiram uma
 var lost_t := 0.0                 # animação do coração a partir
-var coins: Array = []             # moedas no mundo {"p": Vector2, "got": bool}
-var coin_count := 0
 var sign_t := 0.0                 # placa "Ajuda Noé..." no início
 var trail: Array = []             # caminho do Noé (os animais resgatados seguem-no)
 var idle_t := 0.0                 # tempo parado (depois de 5 s, o Noé adormece)
@@ -347,34 +345,9 @@ func _build_level() -> void:
 	platforms.append(Rect2(GROUND_SEGS[0][1], GY, GROUND_SEGS[1][0] - GROUND_SEGS[0][1], 14.0))
 
 # (Re)inicia o nível do zero. Chamado ao começar, ao morrer e nos botões "Reiniciar".
-# Moedas: arcos sobre os buracos, filas por cima das plataformas e algumas no chão.
-func _make_coins() -> void:
-	coins.clear()
-	for i in range(1, GROUND_SEGS.size()):
-		var a: float = GROUND_SEGS[i - 1][1]
-		var b: float = GROUND_SEGS[i][0]
-		for k in 5:
-			var u := k / 4.0
-			coins.append({"p": Vector2(lerpf(a - 20.0, b + 20.0, u), GY - 70.0 - sin(u * PI) * 110.0), "got": false})
-	for p in PLATFORMS:
-		var r: Rect2 = p
-		for k in 3:
-			coins.append({"p": Vector2(r.position.x + r.size.x * (0.25 + k * 0.25), r.position.y - 40.0), "got": false})
-	var x := 250.0
-	while x < ARK_X - 200.0:
-		var on_ground := false
-		for g in GROUND_SEGS:
-			if x > float(g[0]) + 30.0 and x < float(g[1]) - 30.0:
-				on_ground = true
-		if on_ground:
-			coins.append({"p": Vector2(x, GY - 40.0), "got": false})
-		x += 430.0
-
 func _start_level() -> void:
 	noe_anim.reset()
 	run_hold = 0.0
-	_make_coins()
-	coin_count = 0
 	sign_t = 6.0
 	trail.clear()
 	time_limit = float(Game.level1_time)
@@ -600,15 +573,6 @@ func _update_play(delta: float) -> void:
 	trail.push_front({"p": pos, "f": face})
 	if trail.size() > 260:
 		trail.pop_back()
-	var nc := pos + Vector2(0, -NOE_H * 0.5)
-	for c in coins:
-		if not c["got"] and nc.distance_to(c["p"]) < 42.0:
-			c["got"] = true
-			coin_count += 1
-			Game.sfx("pickup", 1.6)
-			noe_anim.collect()
-			floaters.append({"p": c["p"] + Vector2(0, -20), "l": 1.0, "txt": "+1"})
-			burst(parts, c["p"], 8, Color("ffd23f"))
 	if not checkpoint_on and pos.x >= CHECKPOINT_X:
 		checkpoint_on = true
 		Game.sfx("win", 1.5)
@@ -1104,7 +1068,6 @@ func _draw() -> void:
 	draw_blocks()
 	draw_movers()
 	draw_checkpoint()
-	draw_coins()
 	draw_ark()
 	draw_animals_world()
 	for e in enemies:
@@ -1317,22 +1280,6 @@ func draw_platforms() -> void:
 			draw_circle(Vector2(bx, p.position.y + 8.0), 6.0, Color("4aa834"), true, -1.0, true)
 			bx += 13.0
 		draw_rect(Rect2(p.position.x - 6.0, p.position.y - 4.0, p.size.x + 12.0, 3.0), Color("a8ec6c"))
-
-func draw_coins() -> void:
-	var tx: Texture2D = _tex(REF % "coin")
-	for c in coins:
-		if c["got"]:
-			continue
-		var cp: Vector2 = c["p"]
-		if cp.x < cam_x - 40.0 or cp.x > cam_x + view_w + 40.0:
-			continue
-		var bob := sin(t * 3.0 + cp.x * 0.01) * 4.0
-		var sx := maxf(0.25, absf(cos(t * 2.6 + cp.x * 0.02)))
-		var r := 17.0
-		if tx != null:
-			draw_texture_rect(tx, Rect2(cp.x - r * sx, cp.y - r + bob, r * 2.0 * sx, r * 2.0), false)
-		else:
-			draw_circle(cp + Vector2(0, bob), r, UiKit.GOLD, true, -1.0, true)
 
 func draw_movers() -> void:
 	for m in movers:
@@ -1607,20 +1554,15 @@ func draw_hud() -> void:
 	_out(Vector2(L + 114.0, top + 59.0), "Floresta", 17, Color.WHITE)
 	draw_texture_rect(_tex(Game.noe_portrait()), Rect2(L, top, 84.0, 84.0), false)
 	UiKit.draw_hearts(self, Vector2(L + 92.0, top + 72.0), lives, Game.LIVES, 22.0, t, lost_t)
-	# ---- tempo, moedas (direita) ----
+	# ---- tempo (direita) ----
 	var pw := 64.0
-	var cw := 112.0
 	var tw := 124.0
-	var cx := R - pw - 8.0 - cw
-	var tx0 := cx - 8.0 - tw
+	var tx0 := R - pw - 8.0 - tw
 	var low := time_left < 10.0 and not goal_reached()
 	var blink := low and fmod(t, 1.0) < 0.5
 	_wood(Rect2(tx0, top + 12.0, tw, 52.0))
 	draw_texture_rect(_tex(REF % "clock"), Rect2(tx0 + 4.0, top + 16.0, 44.0, 44.0), false)
 	_out(Vector2(tx0 + 54.0, top + 47.0), fmt(time_left), 23, Color("ff8a8a") if blink else Color.WHITE)
-	_wood(Rect2(cx, top + 12.0, cw, 52.0))
-	draw_texture_rect(_tex(REF % "coin_hud"), Rect2(cx + 4.0, top + 16.0, 44.0, 44.0), false)
-	_out(Vector2(cx + 52.0, top + 47.0), str(coin_count), 23, Color.WHITE, cw - 60.0, HORIZONTAL_ALIGNMENT_CENTER)
 	# ---- painel dos animais (centro) ----
 	var aw := 74.0 + 82.0 + GOAL * 27.0 + 14.0
 	var lend := L + 220.0

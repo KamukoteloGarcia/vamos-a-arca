@@ -1,34 +1,83 @@
 extends Node2D
-# Arca de Noé - Godot 4.x. 3 fases: 3+3, 6+6 e 12+12 espécies. Tudo é desenhado em _draw().
+# Arca de Noé - Godot 4.x. Nível 3: agrupar os animais por CATEGORIA (não por nome).
+#   Fase 1: classes (mamíferos, aves, répteis, anfíbios, insetos)
+#   Fase 2: o que comem (herbívoros, carnívoros, omnívoros)
+#   Fase 3: grande desafio (as 5 classes, mais animais)
+# Para as crianças: cada baia tem uma pista, ao pegar num animal aparece o porquê,
+# ao errar explica-se a resposta e uma seta mostra a baia certa; conta certos e erros.
+# Tudo é desenhado em _draw().
 
 const PX := 30.0
 const GY := 430.0
 const CX := 480.0
-const NAMES := ["Vacas","Cavalos","Ovelhas","Cabras","Porcos","Galinhas","Leões","Elefantes","Zebras","Girafas","Tigres","Ursos","Cães","Gatos","Coelhos","Patos","Perus","Bois","Lobos","Rinocerontes","Hipopótamos","Macacos","Cangurus","Crocodilos","Gansos","Pombos","Papagaios","Tartarugas","Hamsters","Lamas","Camelos","Galos","Burros","Águias","Corujas","Flamingos","Pinguins","Pavões","Cobras","Lagartos","Cisnes","Sapos"]
-const PHASE_TIME := [40.0, 120.0, 240.0]
+const N_SPECIES := 48   # 0..41 do jogo + 42..47 (insetos e salamandra: tools/gerar_insetos.py)
+# nome com artigo (para as frases)
+const ART := ["A vaca","O cavalo","A ovelha","A cabra","O porco","A galinha","O leão","O elefante","A zebra","A girafa",
+	"O tigre","O urso","O cão","O gato","O coelho","O pato","O peru","O boi","O lobo","O rinoceronte",
+	"O hipopótamo","O macaco","O canguru","O crocodilo","O ganso","O pombo","O papagaio","A tartaruga","O hamster","A lama",
+	"O camelo","O galo","O burro","A águia","A coruja","O flamingo","O pinguim","O pavão","A cobra","O lagarto",
+	"O cisne","O sapo","A abelha","A borboleta","A joaninha","A formiga","O gafanhoto","A salamandra"]
+# classe de cada espécie
+const CLS := ["mam","mam","mam","mam","mam","ave","mam","mam","mam","mam",
+	"mam","mam","mam","mam","mam","ave","ave","mam","mam","mam",
+	"mam","mam","mam","rep","ave","ave","ave","rep","mam","mam",
+	"mam","ave","mam","ave","ave","ave","ave","ave","rep","rep",
+	"ave","anf","ins","ins","ins","ins","ins","anf"]
+# alimentação de cada espécie
+const DIET := ["herb","herb","herb","herb","omn","omn","carn","herb","herb","herb",
+	"carn","omn","carn","carn","herb","omn","omn","herb","carn","herb",
+	"herb","omn","herb","carn","herb","herb","herb","herb","omn","herb",
+	"herb","omn","herb","carn","carn","omn","carn","omn","carn","carn",
+	"herb","carn","herb","herb","carn","omn","herb","carn"]
+# o que come (explicação para a criança)
+const FOOD := ["come erva","come erva e feno","come erva","come erva e folhas","come de tudo: raízes, frutos e restos",
+	"come grãos, minhocas e insetos","caça outros animais: come carne","come folhas, ervas e frutos","come erva","come as folhas das árvores altas",
+	"caça outros animais: come carne","come peixe, mel e frutos: de tudo","come carne","come carne e peixe","come cenouras e erva",
+	"come plantas, insetos e peixinhos","come grãos e insetos","come erva","caça outros animais: come carne","come erva e folhas",
+	"come erva","come frutos, folhas e insetos","come erva e folhas","caça peixes e outros animais","come erva e plantas",
+	"come sementes e grãos","come sementes e frutos","come folhas e flores","come sementes, frutos e insetos","come erva",
+	"come erva e folhas","come grãos, minhocas e insetos","come erva e feno","caça peixes e pequenos animais","caça ratos à noite",
+	"come algas e camarõezinhos","come peixe","come sementes, insetos e bagas","caça ratos e outros animais","come insetos",
+	"come plantas da água","come insetos","bebe o néctar das flores","bebe o néctar das flores","come pulgões (insetos pequeninos)",
+	"come de tudo: sementes, folhas e insetos","come folhas e erva","come minhocas e insetos"]
+# categorias: nome da baia, pista curta, cor, porquê (frase para a criança)
+const CATS := {
+	"mam": {"name": "Mamíferos", "hint": "Têm pelo e dão leite às crias", "col": Color("a0683a"), "why": "tem pelo e as crias mamam leite"},
+	"ave": {"name": "Aves", "hint": "Têm penas e bico", "col": Color("3d8fd6"), "why": "tem penas, bico e põe ovos"},
+	"rep": {"name": "Répteis", "hint": "Têm escamas", "col": Color("4c9a3a"), "why": "tem escamas e põe ovos"},
+	"anf": {"name": "Anfíbios", "hint": "Pele húmida: água e terra", "col": Color("1c9f95"), "why": "tem a pele húmida e vive na água e na terra"},
+	"ins": {"name": "Insetos", "hint": "6 patas e antenas", "col": Color("d69a12"), "why": "tem 6 patas e antenas"},
+	"herb": {"name": "Herbívoros", "hint": "Comem plantas", "col": Color("4aa83a"), "why": ""},
+	"carn": {"name": "Carnívoros", "hint": "Comem carne", "col": Color("d2463a"), "why": ""},
+	"omn": {"name": "Omnívoros", "hint": "Comem de tudo", "col": Color("e8861b"), "why": ""},
+}
 const STAR_COLS := [Color("ffd23f"), Color("ff7b54"), Color("6bd6ff"), Color("9be564"), Color("ff8ad8")]
-# nenhum animal se repete entre fases
 var PHASES := [
-	{"dom": [0, 2, 4], "wild": [6, 7, 9]},
-	{"dom": [1, 3, 5, 12, 13, 15], "wild": [8, 10, 21, 33, 38, 36]},
-	{"dom": [14, 16, 17, 24, 25, 26, 27, 28, 29, 30, 31, 32], "wild": [11, 18, 19, 20, 22, 23, 34, 35, 37, 39, 40, 41]}]
+	{"title": "Fase 1 · As classes dos animais", "kind": "cls", "time": 180.0,
+	 "cats": ["mam", "ave", "rep", "anf", "ins"], "animals": [0, 5, 23, 47, 42, 6, 33, 38, 43, 3]},
+	{"title": "Fase 2 · O que comem?", "kind": "diet", "time": 210.0,
+	 "cats": ["herb", "carn", "omn"], "animals": [7, 10, 4, 9, 36, 21, 14, 34, 11, 2, 44, 28]},
+	{"title": "Fase 3 · Grande desafio", "kind": "cls", "time": 270.0,
+	 "cats": ["mam", "ave", "rep", "anf", "ins"], "animals": [1, 15, 27, 41, 45, 8, 26, 39, 46, 13, 37, 19, 40, 22, 31, 30]}]
 
 var tex: Array[Texture2D] = []
 var phase := 0
-var ncols := 6
+var ncols := 5            # número de baias (categorias) da fase
 var nrows := 1
-var PW := 150.0
-var total := 6
-var slot_sp: Array = []
-var slot_col: Array = []
-var slot_row: Array = []
+var PW := 180.0
+var total := 10           # animais da fase
+var pen_cat: Array = []   # categoria de cada baia
+var pen_in: Array = []    # animais já arrumados em cada baia
+var pen_need: Array = []  # quantos animais vão para cada baia
 var q: Array = []
 var cur := -1
-var done: Array = []
 var shake: Array = []
 var pop: Array = []
 var parts: Array = []
-var score := 0
+var score := 0            # certos
+var errors := 0           # erros na fase
+var tries := 0            # erros com o animal que o Noé leva agora
+var help_pen := -1        # depois de um erro, a seta mostra esta baia
 var msg := ""
 var mt := 0.0
 var t := 0.0
@@ -87,7 +136,7 @@ func _ready() -> void:
 	_add_action("jump", [KEY_SPACE, KEY_UP, KEY_W])
 	_add_action("interact", [KEY_E])
 	_add_action("pause", [KEY_ESCAPE, KEY_P])
-	for i in 42:
+	for i in N_SPECIES:
 		tex.append(load("res://assets/animals/%d.png" % i))
 	for n in ["front", "left", "right", "back"]:
 		noe[n] = load("res://assets/noe/%s.png" % n)
@@ -172,7 +221,7 @@ func _make_ui() -> void:
 	add_child(ui)
 	var big := Vector2(330, 64)
 	var mid := Vector2(330, 54)
-	menu_ui = UiKit.modal("Nível 3 · Dentro da Arca", "Leva cada animal à sua baia: domésticos à esquerda, selvagens à direita.\nE (ou o botão da mão) para pegar e largar.",
+	menu_ui = UiKit.modal("Nível 3 · Dentro da Arca", "Arruma os animais por categoria: mamíferos, aves, répteis, anfíbios, insetos... e depois pelo que comem!\nE (ou o botão da mão) para pegar e largar.",
 		[UiKit.button("Começar", _on_play, "primary", "play", big, 26), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.55, 44)
 	pause_ui = UiKit.modal("Pausa", "", [UiKit.button("Continuar", _on_continue, "primary", "play", big, 26),
 		UiKit.button("Recomeçar", _on_new, "secondary", "restart", mid, 22), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.6, 50)
@@ -187,7 +236,7 @@ func _make_ui() -> void:
 		Game.sfx("click")
 		set_state("paused"))
 	pause_btn = pb
-	win_ui = UiKit.modal("Parabéns!", "Completaste as 3 fases e todos os animais estão na Arca!",
+	win_ui = UiKit.modal("Parabéns!", "Completaste as 3 fases! Já sabes as classes dos animais e o que eles comem.",
 		[UiKit.button("Jogar de novo", _on_new, "primary", "restart", big, 24), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.35, 60)
 	lose_ui = UiKit.modal("Game Over", "O tempo acabou e o Noé ficou sem vidas.",
 		[UiKit.button("Tentar de novo", _on_retry, "primary", "restart", big, 24), UiKit.button("Menu principal", _to_main_menu, "ghost", "home", mid, 20)], 0.6, 60, Color("ff6b5a"))
@@ -243,42 +292,72 @@ func _on_quit() -> void:
 
 func setup_phase(p: int) -> void:
 	phase = p
-	var dom: Array = PHASES[p]["dom"]
-	var wild: Array = PHASES[p]["wild"]
-	nrows = 2 if p == 2 else 1
-	var cols_side := dom.size() / nrows
-	ncols = cols_side * 2
+	var P: Dictionary = PHASES[p]
+	pen_cat = (P["cats"] as Array).duplicate()
+	ncols = pen_cat.size()
+	nrows = 1
 	PW = 900.0 / ncols
-	slot_sp = []
-	slot_col = []
-	slot_row = []
-	for side in 2:
-		var lst: Array = dom if side == 0 else wild
-		for j in lst.size():
-			slot_sp.append(lst[j])
-			slot_col.append(side * cols_side + j % cols_side)
-			slot_row.append((nrows - 1) - j / cols_side)
-	total = slot_sp.size()
-	q = slot_sp.duplicate()
-	q.shuffle()
-	cur = q.pop_front()
-	done = []
+	pen_in = []
+	pen_need = []
 	shake = []
 	pop = []
-	for i in total:
-		done.append(false)
+	for c in pen_cat:
+		pen_in.append([])
+		var n := 0
+		for sp in P["animals"]:
+			if cat_of(sp) == c:
+				n += 1
+		pen_need.append(n)
 		shake.append(0.0)
 		pop.append(0.0)
+	total = (P["animals"] as Array).size()
+	q = (P["animals"] as Array).duplicate()
+	q.shuffle()
+	cur = q.pop_front()
 	parts.clear()
 	score = 0
-	time_left = PHASE_TIME[p]
+	errors = 0
+	tries = 0
+	help_pen = -1
+	time_left = P["time"]
 	win_timer = -1.0
 	carry = -1
 	pos = Vector2(CX, GY)
-	msg = "Fase %d/3: %d domésticos e %d selvagens. Tempo: %s!" % [p + 1, dom.size(), wild.size(), fmt(time_left)]
-	if p == 2:
-		msg = "Fase 3/3: 12+12 animais. Salte para a fila de cima! Tempo: %s" % fmt(time_left)
-	mt = 5.0
+	if P["kind"] == "cls":
+		msg = "%s: leva cada animal à baia da sua classe. Lê as pistas nas placas!" % P["title"]
+	else:
+		msg = "%s: herbívoros comem plantas, carnívoros comem carne, omnívoros comem de tudo." % P["title"]
+	mt = 6.0
+
+# categoria do animal na fase atual (classe ou alimentação)
+func cat_of(sp: int) -> String:
+	return CLS[sp] if PHASES[phase]["kind"] == "cls" else DIET[sp]
+
+func is_fem(sp: int) -> bool:
+	return String(ART[sp]).begins_with("A ")
+
+# "é um mamífero", "é uma ave", "é herbívora"...
+func cat_phrase(sp: int, c: String) -> String:
+	var f := is_fem(sp)
+	match c:
+		"mam": return "é um mamífero"
+		"ave": return "é uma ave"
+		"rep": return "é um réptil"
+		"anf": return "é um anfíbio"
+		"ins": return "é um inseto"
+		"herb": return "é herbívora" if f else "é herbívoro"
+		"carn": return "é carnívora" if f else "é carnívoro"
+		"omn": return "é omnívora" if f else "é omnívoro"
+	return ""
+
+func not_phrase(sp: int, c: String) -> String:
+	return cat_phrase(sp, c).replace("é ", "não é ")
+
+# o porquê (para a criança perceber)
+func reason(sp: int) -> String:
+	if PHASES[phase]["kind"] == "cls":
+		return "%s %s" % [ART[sp], CATS[CLS[sp]]["why"]]
+	return "%s %s" % [ART[sp], FOOD[sp]]
 
 func burst(c: Vector2, n: int) -> void:
 	for i in n:
@@ -286,30 +365,31 @@ func burst(c: Vector2, n: int) -> void:
 		var sp := randf_range(80.0, 260.0)
 		parts.append({"p": c, "v": Vector2(cos(a), sin(a) - 0.6) * sp, "l": 1.0, "c": STAR_COLS[randi() % 5], "s": randf_range(4.0, 8.0), "g": 500.0})
 
-# ---------- geometria das baias ----------
-func pen_box(row: int) -> Vector2:  # (y, altura)
-	if nrows == 1:
-		return Vector2(190, 140)
-	return Vector2(174, 60) if row == 0 else Vector2(262, 60)
-
-func plate_geo(row: int) -> Vector2:  # (y, altura)
-	if nrows == 1:
-		return Vector2(335, 30)
-	return Vector2(236, 16) if row == 0 else Vector2(324, 16)
+# ---------- geometria das baias (uma por categoria) ----------
+const PEN_Y := 176.0
+const PEN_H := 150.0
 
 func slot_under() -> int:
-	if pos.x < PX or pos.x > PX + ncols * PW:
+	if pos.x < PX or pos.x >= PX + ncols * PW:
 		return -1
-	var col := int((pos.x - PX) / PW)
-	var row := (nrows - 1) if (nrows == 1 or pos.y >= GY - 45.0) else 0
-	for s in total:
-		if slot_col[s] == col and slot_row[s] == row:
-			return s
-	return -1
+	return clampi(int((pos.x - PX) / PW), 0, ncols - 1)
 
 func slot_center(s: int) -> Vector2:
-	var b := pen_box(slot_row[s])
-	return Vector2(PX + slot_col[s] * PW + PW / 2.0, b.x + b.y / 2.0)
+	return Vector2(PX + s * PW + PW / 2.0, PEN_Y + PEN_H / 2.0)
+
+# posição (pés) e altura de cada animal dentro da baia, em grelha
+func pen_cell(s: int, k: int, n: int) -> Array:
+	var maxc := 3 if PW < 220.0 else 4
+	var cols := clampi(n, 1, maxc)
+	var rows := int(ceil(float(n) / cols))
+	var cw := (PW - 16.0) / cols
+	var ch := (PEN_H - 22.0) / rows
+	var r := k / cols
+	var cc := k % cols
+	var in_row := mini(cols, n - r * cols)
+	var x0 := PX + s * PW + 8.0 + (PW - 16.0 - in_row * cw) * 0.5
+	var foot := Vector2(x0 + cw * (cc + 0.5), PEN_Y + 14.0 + ch * (r + 1) - 4.0)
+	return [foot, minf(ch * 0.82, 74.0), cw]
 
 func firework(c: Vector2) -> void:
 	var col: Color = STAR_COLS[randi() % 5]
@@ -327,34 +407,48 @@ func act() -> void:
 		if cur != -1 and absf(pos.x - CX) < 55.0 and pos.y >= GY:
 			carry = cur
 			cur = -1
+			tries = 0
+			help_pen = -1
 			noe_anim.collect()
 			Game.sfx("click", 1.3)
 		return
 	var s := slot_under()
 	if s == -1:
 		return
-	if slot_sp[s] == carry:
-		done[s] = true
+	var right_cat := cat_of(carry)
+	if pen_cat[s] == right_cat:
+		pen_in[s].append(carry)
 		pop[s] = 0.7
 		score += 1
+		var sp := carry
 		carry = -1
+		tries = 0
+		help_pen = -1
 		cur = q.pop_front() if not q.is_empty() else -1
 		burst(slot_center(s), 16)
 		noe_anim.collect()
 		Game.sfx("pickup", 1.0 + score * 0.02)
 		if score == total:
 			if phase == 2:
-				win_timer = 1.6
-			msg = "Parabéns! Completou as 3 fases!" if phase == 2 else "Fase %d completa em %s! Prima E para a próxima." % [phase + 1, fmt(PHASE_TIME[phase] - time_left)]
+				win_timer = 2.2
+			msg = "Parabéns! Completaste as 3 fases!" if phase == 2 else "Fase %d completa! Prima E para a próxima fase." % (phase + 1)
 		else:
-			msg = "Certo! %s a bordo!" % NAMES[slot_sp[s]]
+			msg = "Muito bem! %s %s." % [ART[sp], cat_phrase(sp, right_cat)]
 	else:
-		shake[s] = 0.35
+		# errado: explica porquê e mostra a baia certa (o Noé continua com o animal)
+		shake[s] = 0.45
+		errors += 1
+		tries += 1
+		help_pen = pen_cat.find(right_cat)
 		Game.sfx("wrong")
-		cur = carry
-		carry = -1
-		msg = "Ops! Essa baia é de %s. Tente outra vez." % NAMES[slot_sp[s]]
-	mt = 3.0
+		msg = "Ops! %s %s. %s: %s!" % [ART[carry], not_phrase(carry, pen_cat[s]), reason(carry), cat_phrase(carry, right_cat)]
+	mt = 5.0
+
+# estrelas da fase: 3 sem erros (ou 1), 2 até 3 erros, 1 com mais
+func phase_stars() -> int:
+	if errors <= 1:
+		return 3
+	return 2 if errors <= 3 else 1
 
 func _process(delta: float) -> void:
 	t += delta
@@ -388,7 +482,7 @@ func _process(delta: float) -> void:
 		face = "right"
 	elif playing and pos.y >= GY:
 		face = "back" if carry != -1 else "front"
-	for i in total:
+	for i in ncols:
 		shake[i] = maxf(0.0, shake[i] - delta)
 		pop[i] = maxf(0.0, pop[i] - delta)
 	if score == total and phase == 2 and win_timer != -1.0 and randf() < 0.5:
@@ -756,48 +850,60 @@ func _draw() -> void:
 		draw_polyline(pl, Color("8f5a2c"), 2.0)
 	draw_polyline(hull_top, Color("e0a660"), 5.0)
 	draw_circle(Vector2(480, 97), 45.0, Color(1, 0.8, 0.4, 0.12))
-	# estrutura das baias
-	var half := ncols / 2.0 * PW
-	for row in nrows:
-		var by := pen_box(row).x
-		var bh := pen_box(row).y + (0.0 if nrows == 2 else 2.0)
-		draw_rect(Rect2(PX - 4, by - 8, ncols * PW + 8, 8), Color("6b3d1c"))
-		for i in ncols + 1:
-			draw_rect(Rect2(PX + i * PW - 2, by - 8, 4, bh + 8), Color("6b3d1c"))
-	draw_rect(Rect2(PX + half - 5, 130, 10, 302), Color("6b3d1c"))
-	plate("Domésticos", PX + half / 2.0 - 112.5, 136, 225, Color("3fa84a"), 32.0, 18)
-	plate("Selvagens", PX + half + half / 2.0 - 112.5, 136, 225, Color("f08a1c"), 32.0, 18)
+	# estrutura das baias (uma por categoria)
+	draw_rect(Rect2(PX - 4, PEN_Y - 8, ncols * PW + 8, 8), Color("6b3d1c"))
+	for i in ncols + 1:
+		draw_rect(Rect2(PX + i * PW - 2, PEN_Y - 8, 4, PEN_H + 10), Color("6b3d1c"))
+	plate(String(PHASES[phase]["title"]), 480.0 - 170.0, 134, 340, Color("7a4a24"), 32.0, 17)
 	var under := slot_under() if carry != -1 else -1
-	var sc := 0.36 if nrows == 2 else (0.5 if PW <= 75.0 else 0.8)
-	var offa := 14.0 if nrows == 2 else 24.0
-	var offb := 8.0 if nrows == 2 else 12.0
-	for s in total:
-		var sp: int = slot_sp[s]
-		var box := pen_box(slot_row[s])
-		var pg := plate_geo(slot_row[s])
-		var ox := sin(shake[s] * 60.0) * 5.0 if shake[s] > 0.0 else 0.0
-		var px: float = PX + float(slot_col[s]) * PW + ox
-		var bot := box.x + box.y
-		draw_rect(Rect2(px + 3, box.x, PW - 6, box.y), Color("c84a3a") if shake[s] > 0.0 else Color("6e4420"))
-		var hh := 12.0 if nrows == 1 else 8.0
-		draw_rect(Rect2(px + 3, bot - hh, PW - 6, hh), Color("d9a441"))
+	for s in ncols:
+		var info: Dictionary = CATS[pen_cat[s]]
+		var ccol: Color = info["col"]
+		var ox2 := sin(shake[s] * 60.0) * 6.0 if shake[s] > 0.0 else 0.0
+		var px: float = PX + float(s) * PW + ox2
+		var bot := PEN_Y + PEN_H
+		var bg := Color("c84a3a") if shake[s] > 0.0 else Color("6e4420").lerp(ccol, 0.22)
+		draw_rect(Rect2(px + 3, PEN_Y, PW - 6, PEN_H), bg)
+		draw_rect(Rect2(px + 3, PEN_Y, PW - 6, 5), ccol)
+		draw_rect(Rect2(px + 3, bot - 12, PW - 6, 12), Color("d9a441"))
 		for j in int((PW - 16.0) / 8.0):
-			draw_line(Vector2(px + 8 + j * 8, bot - hh + 2), Vector2(px + 11 + j * 8, bot - hh - 5), Color("f0c65a"), 2.0)
+			draw_line(Vector2(px + 8 + j * 8, bot - 10), Vector2(px + 11 + j * 8, bot - 17), Color("f0c65a"), 2.0)
 		if s == under:
-			draw_rect(Rect2(px + 3, box.x, PW - 6, box.y), Color(1, 0.9, 0.3, 0.25))
-			draw_rect(Rect2(px + 3, box.x, PW - 6, box.y), Color("ffd23f"), false, 2.0)
-		if done[s]:
-			var pp: float = pop[s] / 0.7
-			draw_animal(sp, anim_xf(sp, Vector2(px + PW * 0.32, bot - offa), 0.0, 1.0, pp), sc)
-			draw_animal(sp, anim_xf(sp, Vector2(px + PW * 0.70, bot - offb), 1.7, -1.0, pp), sc)
-		else:
-			txt("?", px + PW / 2.0, box.x + box.y * 0.6, 32 if nrows == 1 else 20, Color(1, 1, 1, 0.25))
-		plate(NAMES[sp], px + 3, pg.x, PW - 6, Color("b9773e"), pg.y, 16 if nrows == 1 else 10)
-	# lanterna central
-	draw_line(Vector2(480, 130), Vector2(480, 142), Color("2a180a"), 2.0)
-	for r in [110.0, 75.0, 45.0]:
-		draw_circle(Vector2(480, 150), r, Color(1, 0.75, 0.3, 0.06))
-	draw_rect(Rect2(473, 140, 14, 18), Color("ffcf5a"))
+			draw_rect(Rect2(px + 3, PEN_Y, PW - 6, PEN_H), Color(1, 0.9, 0.3, 0.22))
+			draw_rect(Rect2(px + 3, PEN_Y, PW - 6, PEN_H), Color("ffd23f"), false, 3.0)
+		# animais já arrumados nesta baia
+		var lst: Array = pen_in[s]
+		var nshow := maxi(lst.size(), 1)
+		for k in lst.size():
+			var sp: int = lst[k]
+			var cell := pen_cell(s, k, maxi(nshow, int(pen_need[s])))
+			var foot: Vector2 = cell[0]
+			foot.x += ox2
+			var th: float = tex[sp].get_size().y
+			var tw: float = tex[sp].get_size().x
+			var hgt: float = minf(cell[1], float(cell[2]) * 0.92 * th / tw)
+			var pp: float = (pop[s] / 0.7) if k == lst.size() - 1 else 0.0
+			draw_animal(sp, anim_xf(sp, foot, float(k) * 1.3, 1.0 if k % 2 == 0 else -1.0, pp), hgt / th)
+		if lst.is_empty():
+			txt("?", px + PW / 2.0, PEN_Y + PEN_H * 0.6, 34, Color(1, 1, 1, 0.22))
+		# placa: nome + pista + contagem
+		var fs := 16 if PW < 220.0 else 19
+		plate(String(info["name"]), px + 3, bot + 4, PW - 6, ccol, 30.0, fs)
+		var hint: String = info["hint"]
+		draw_string_outline(font, Vector2(px + 3, bot + 50), hint, HORIZONTAL_ALIGNMENT_CENTER, PW - 6, 12 if PW < 220.0 else 14, 4, Color("2a1406"))
+		draw_string(font, Vector2(px + 3, bot + 50), hint, HORIZONTAL_ALIGNMENT_CENTER, PW - 6, 12 if PW < 220.0 else 14, Color(1, 0.95, 0.82))
+		var cnt := "%d/%d" % [lst.size(), int(pen_need[s])]
+		var full := lst.size() >= int(pen_need[s])
+		var cr := Rect2(px + PW - 52, PEN_Y + 8, 44, 24)
+		draw_style_box(_sb(Color("3fa84a") if full else Color(0.16, 0.09, 0.03, 0.75), 12, Color("ffd23f") if full else Color("c8913f"), 2), cr)
+		draw_string(font, Vector2(cr.position.x, cr.position.y + 18), cnt, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x, 15, Color.WHITE)
+		# seta de ajuda (depois de um erro)
+		if s == help_pen and carry != -1:
+			var ay := PEN_Y - 30.0 + absf(sin(t * 5.0)) * 10.0
+			var ac := px + PW / 2.0
+			draw_colored_polygon(PackedVector2Array([Vector2(ac - 18, ay - 22), Vector2(ac + 18, ay - 22), Vector2(ac + 18, ay - 4), Vector2(ac + 30, ay - 4), Vector2(ac, ay + 24), Vector2(ac - 30, ay - 4), Vector2(ac - 18, ay - 4)]), Color("ffd23f"))
+			draw_polyline(PackedVector2Array([Vector2(ac - 18, ay - 22), Vector2(ac + 18, ay - 22), Vector2(ac + 18, ay - 4), Vector2(ac + 30, ay - 4), Vector2(ac, ay + 24), Vector2(ac - 30, ay - 4), Vector2(ac - 18, ay - 4), Vector2(ac - 18, ay - 22)]), Color("7a3d0a"), 3.0)
+			draw_rect(Rect2(px + 3, PEN_Y, PW - 6, PEN_H), Color(1, 0.9, 0.3, 0.15 + 0.12 * sin(t * 6.0)))
 	# caixa com o próximo animal
 	var crate: Texture2D = _tex(REF % "crate")
 	draw_texture_rect(crate, Rect2(CX - 32, GY - 34, 64, 36), false)
@@ -871,9 +977,13 @@ func _draw() -> void:
 		UiKit.draw_hearts(self, Vector2(80, top + 60), lives, Game.LIVES, 18.0, t, lost_t)
 		_wood(Rect2(214, top + 8, 286, 50))
 		draw_texture_rect(_tex(REF % "paw"), Rect2(206, top + 1, 64, 64), false)
-		_out(Vector2(268, top + 29), "Espécies", 14, Color.WHITE)
+		_out(Vector2(268, top + 29), "Animais", 14, Color.WHITE)
 		_out(Vector2(268, top + 53), "%d/%d" % [score, total], 22, Color("ffd54a"))
-		_out(Vector2(372, top + 42), "Fase %d/3" % (phase + 1), 19, Color.WHITE)
+		draw_texture_rect(UiKit.icon("check", 18), Rect2(340, top + 14, 18, 18), false, Color("9be564"))
+		_out(Vector2(362, top + 30), "Certos %d" % score, 15, Color("c9f7a0"))
+		draw_texture_rect(UiKit.icon("restart", 18), Rect2(340, top + 36, 18, 18), false, Color("ff9a8a"))
+		_out(Vector2(362, top + 52), "Erros %d" % errors, 15, Color("ffb4a8"))
+		_out(Vector2(440, top + 42), "%d/3" % (phase + 1), 17, Color.WHITE)
 		var low := time_left < 10.0 and score < total
 		var blink := low and fmod(t, 1.0) < 0.5
 		_wood(Rect2(514, top + 10, 120, 46))
@@ -882,12 +992,49 @@ func _draw() -> void:
 		if sign_t > 0.0 and state == "play":
 			var a2 := clampf(minf(sign_t, 6.0 - sign_t) * 3.0, 0.0, 1.0)
 			draw_texture_rect(_tex(REF % "sign"), Rect2(6 - (1.0 - a2) * 40.0, 84, 220, 78), false, Color(1, 1, 1, a2))
+		# cartão de ajuda: que animal o Noé leva e porquê (para a criança decidir a baia)
+		if state == "play" and carry != -1:
+			var kind: String = PHASES[phase]["kind"]
+			var q1 := "Para onde vai %s?" % String(ART[carry]).to_lower()
+			var q2 := ("Pista: " + reason(carry) + ".") if (kind == "diet" or tries > 0 or phase < 2) else "Pensa bem: olha para o corpo do animal!"
+			var hw := maxf(font.get_string_size(q2, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x, font.get_string_size(q1, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 110.0
+			hw = minf(hw, 620.0)
+			var hr := Rect2(650.0 - hw * 0.5 + 0.0, top + 70.0, hw, 54.0)
+			hr.position.x = clampf(hr.position.x, 236.0, 950.0 - hw)
+			draw_style_box(_sb(Color(0.99, 0.95, 0.84, 0.97), 18, Color("c8913f"), 3), hr)
+			var at: Texture2D = tex[carry]
+			var ah := 42.0
+			var aw := at.get_size().x * ah / at.get_size().y
+			draw_texture_rect(at, Rect2(hr.position.x + 12, hr.position.y + 6, minf(aw, 70.0), ah), false)
+			draw_string(font, Vector2(hr.position.x + 92, hr.position.y + 23), q1, HORIZONTAL_ALIGNMENT_LEFT, hw - 100, 17, Color("5a3216"))
+			draw_string(font, Vector2(hr.position.x + 92, hr.position.y + 44), q2, HORIZONTAL_ALIGNMENT_LEFT, hw - 100, 14, Color("7a4a24"))
+		# fim da fase: resumo com estrelas e contagem
+		if score == total and state == "play":
+			var sr := Rect2(480 - 190, 180, 380, 150)
+			draw_style_box(_sb(Color(0.2, 0.11, 0.04, 0.4), 30, Color.TRANSPARENT, 0), sr.grow(6))
+			draw_style_box(_sb(Color("5a3216"), 26, Color("ffcf3a"), 4), sr)
+			draw_string_outline(font, Vector2(sr.position.x, sr.position.y + 38), "Fase %d completa!" % (phase + 1), HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 26, 6, Color("2a1406"))
+			draw_string(font, Vector2(sr.position.x, sr.position.y + 38), "Fase %d completa!" % (phase + 1), HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 26, Color("ffd54a"))
+			var nstars := phase_stars()
+			for k in 3:
+				var sc2 := 1.0 + (0.15 * sin(t * 6.0 + k) if k < nstars else 0.0)
+				var c2 := Vector2(sr.get_center().x + (k - 1) * 52.0, sr.position.y + 76)
+				star(c2, 22.0 * sc2, Color("2a1406"))
+				star(c2, 18.0 * sc2, Color("ffd23f") if k < nstars else Color(1, 1, 1, 0.2))
+			var line2 := "Certos: %d   ·   Erros: %d" % [score, errors]
+			draw_string(font, Vector2(sr.position.x, sr.position.y + 118), line2, HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 17, Color.WHITE)
+			if phase < 2:
+				draw_string(font, Vector2(sr.position.x, sr.position.y + 140), "Prima E para continuar", HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 14, Color(1, 0.9, 0.7, 0.6 + 0.4 * sin(t * 4.0)))
 		if state != "win" and (mt > 0.0 or score == total):
-			var w := minf(font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 52.0, 600.0)
-			var r := Rect2(480.0 - w * 0.5, 486, w, 42)
-			draw_style_box(_sb(Color(0.35, 0.2, 0.09, 0.94), 21, Color(0.78, 0.57, 0.25), 3), r)
-			draw_string_outline(font, Vector2(r.position.x, 513), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 15, 5, Color("2a1406"))
-			draw_string(font, Vector2(r.position.x, 513), msg, HORIZONTAL_ALIGNMENT_CENTER, w, 15, Color(1, 0.95, 0.8))
+			# mensagens longas (explicações) passam a duas linhas
+			var one := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			var w := minf(one + 52.0, 820.0)
+			var two := one + 52.0 > 820.0
+			var r := Rect2(480.0 - w * 0.5, 470 if two else 486, w, 62 if two else 42)
+			draw_style_box(_sb(Color(0.35, 0.2, 0.09, 0.95), 21, Color(0.78, 0.57, 0.25), 3), r)
+			var tp := Vector2(r.position.x + 22.0, r.position.y + 25.0)
+			draw_multiline_string_outline(font, tp, msg, HORIZONTAL_ALIGNMENT_CENTER, w - 44.0, 15, 2, 5, Color("2a1406"))
+			draw_multiline_string(font, tp, msg, HORIZONTAL_ALIGNMENT_CENTER, w - 44.0, 15, 2, Color(1, 0.95, 0.8))
 
 func _wood(r: Rect2) -> void:
 	draw_style_box(_sb(Color(0.16, 0.09, 0.03, 0.45), 28, Color.TRANSPARENT, 0), r.grow(3.0))
